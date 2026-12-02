@@ -845,17 +845,25 @@ function timed<T extends Entry>(entry: T, durationMs: number, timestamp = 0): T 
 	return entry;
 }
 
+/** A tool result whose execute() took `ranMs` and whose call took `durationMs`, cards included, ending at `timestamp`. */
+function ran(entry: Entry, ranMs: number, durationMs: number, timestamp: number): Entry {
+	const message = entry.model![0] as { details?: object };
+	Object.assign(message, { durationMs, timestamp, details: { ...message.details, ranMs } });
+	return entry;
+}
+
 it("times a turn's model calls and tools, overlaps once, and counts its tools on its last answer (design 6.21)", () => {
 	const entries = [
 		user(1, "q"),
 		timed(toolCall(2), 2000),
 		// Two reads at once, 1 s each, overlapping by 0.5 s.
-		timed(toolResult(3, false, "{}", { title: "X", url: "https://x/" }), 1000, 11_000),
-		timed(toolResult(4, false, "{}", { title: "X", url: "https://x/" }), 1000, 11_500),
+		ran(toolResult(3, false, "{}", { title: "X", url: "https://x/" }), 1000, 1000, 11_000),
+		ran(toolResult(4, false, "{}", { title: "X", url: "https://x/" }), 1000, 1000, 11_500),
 		timed(assistant(5, "toolUse", "Now a screenshot."), 3000),
-		// A call the user denied: refused before it ran, so no duration.
-		toolResult(6, true, "The user denied this script", undefined, "run_script"),
-		timed(toolResult(7, false, "{}", undefined, "screenshot_page"), 500, 20_000),
+		// A call the user denied after a 30 s card: refused before it ran, so no tool time.
+		timed(toolResult(6, true, "The user denied this script", undefined, "run_script"), 30_000, 19_000),
+		// A screenshot that ran 0.5 s after a 60 s card: the card is not tool time.
+		ran(toolResult(7, false, "{}", undefined, "screenshot_page"), 500, 60_500, 20_000),
 		timed(assistant(8, "stop"), 4000),
 		user(9, "q2"),
 		timed(toolCall(10), 1000),

@@ -321,9 +321,10 @@ class Turn {
 		tool.calls += 1;
 		if (message.isError) tool.failed += 1;
 		this.#tools.set(message.toolName, tool);
-		// A call refused before it ran, or a result pi-durable made, has no duration: it took no tool time.
-		if (message.durationMs !== undefined)
-			this.#runs.push([message.timestamp - message.durationMs, message.timestamp]);
+		// The time execute() took, which the page tools record: pi-durable's durationMs spans the approval cards before
+		// it too. A call refused before it ran, or a result pi-durable made, has none: it took no tool time.
+		const ranMs = (message.details as { ranMs?: unknown } | undefined)?.ranMs;
+		if (typeof ranMs === "number") this.#runs.push([message.timestamp - ranMs, message.timestamp]);
 	}
 
 	/** Null when there is nothing to show: no recorded model time and no tool. */

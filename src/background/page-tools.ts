@@ -12,8 +12,10 @@ import {
 	type Extension,
 	hook,
 	InboxDoc,
+	type JsonObject,
 	section,
 	type ToolExecutionApi,
+	type ToolRegistration,
 	ToolTask,
 } from "@earendil-works/pi-durable";
 import { bool, int, num, obj, opt, str, union } from "@earendil-works/pi-schema";
@@ -649,6 +651,24 @@ const ACTIONS = [
 	"close_tab",
 ] as const;
 type Action = (typeof ACTIONS)[number];
+
+/**
+ * `tool`, with each result's details carrying `ranMs`, the time its `execute()` took: pi-durable's `durationMs` spans
+ * the approval cards before it too, which are not tool time (design 6.21).
+ */
+function timed(tool: ToolRegistration): ToolRegistration {
+	return {
+		...tool,
+		async execute(args, api, context) {
+			const start = performance.now();
+			const result = await tool.execute(args, api, context);
+			if ("kind" in result) return result;
+			// The page tools' details are objects or absent.
+			const details = result.details as JsonObject | undefined;
+			return { ...result, details: { ...details, ranMs: Math.round(performance.now() - start) } };
+		},
+	};
+}
 
 /**
  * The page tools whose mode in `config` is not Off, the instructions for them, and the hook that checks each call of
@@ -2087,7 +2107,7 @@ to start a new chat.`;
 		...(config.tools.script !== "off" ? [runScript] : []),
 		...(config.tools.screenshot !== "off" ? [screenshotPage] : []),
 		...(config.tools.diagnostics !== "off" ? [readConsole, readNetwork] : []),
-	];
+	].map(timed);
 	const modes: Record<string, (tools: ToolModes) => ToolModes[keyof ToolModes]> = {
 		[LIST_TABS]: (tools) => (Object.values(tools).some((mode) => mode !== "off") ? "on" : "off"),
 		[READ_PAGE]: (tools) => tools.read,
