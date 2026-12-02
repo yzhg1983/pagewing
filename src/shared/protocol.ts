@@ -52,7 +52,7 @@ export const RECOMMENDED_MODELS: Record<ProviderId, string> = {
  * The model a ChatGPT sign-in starts with, with Medium thinking: a plan has no per-token bill, so it starts on the
  * strongest model rather than the cheapest (`test/presets.test.ts` checks it is in pi-ai's catalog).
  */
-export const PLAN_MODEL = "gpt-6.1-sol";
+export const PLAN_MODEL = "gpt-6.2-sol";
 
 /**
  * Sign in with ChatGPT (design 6.20): the host access it adds to OpenAI's API origin, the token endpoint's and the
