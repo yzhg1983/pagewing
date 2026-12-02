@@ -6,7 +6,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { AssistantMessage, SystemMessage, ToolCall, TranscriptContext } from "@earendil-works/pi-ai";
+import type {
+	AssistantMessage,
+	SystemMessage,
+	ToolCall,
+	ToolResultMessage,
+	TranscriptContext,
+} from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
 	type FauxModelDefinition,
@@ -690,6 +696,26 @@ it("Ask shows one card per origin and answer; Allow covers the origin, a follow-
 		text: expect.stringMatching(/The user denied acting on https:\/\/b\.test in this answer/),
 	});
 	expect(calls.act).toHaveLength(2);
+});
+
+it("a result records the time execute() took: a card left open is not tool time (design 6.21)", async () => {
+	const { tab, faux, tabs, asks, step, call, idle, cards } = await setup(tools("ask"));
+	let result: ToolResultMessage | undefined;
+	faux.setResponses([
+		step(call(ACT_ON_PAGE, { action: "scroll", direction: "down" })),
+		(transcript: TranscriptContext) => {
+			result = transcript.messages.findLast((one) => one.role === "toolResult");
+			return fauxAssistantMessage("done");
+		},
+	]);
+	await tab.send(withPage("r1", "Scroll", attach(1, tabs.get(1)!)));
+	const card = await cards();
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	asks.answer(card.id, true);
+	await idle();
+	expect(result?.durationMs).toBeGreaterThanOrEqual(300);
+	expect((result?.details as { ranMs?: number } | undefined)?.ranMs).toBeLessThan(300);
+	expect(tab.chat.entries.at(-1)?.stats?.toolMs).toBeLessThan(300);
 });
 
 it("the mode decides at dispatch: Off blocks before a card, a waiting card goes when the mode changes, and execute() checks again", async () => {
