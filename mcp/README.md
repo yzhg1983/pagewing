@@ -3,7 +3,7 @@
 Lets a coding agent on your computer, such as [pi](https://github.com/earendil-works/pi), use
 [Pagewing](https://github.com/yzhg1983/pagewing)'s page tools in your Chrome over MCP: open a page, read it, click,
 type, hover, and drag, run a script, take a screenshot. macOS, Linux, and Windows. Needs the Pagewing Chrome extension,
-0.4.4 or later.
+0.4.6 or later.
 
 On Windows, use Local agents only on a PC whose user accounts you trust (see [Windows](#windows)).
 
