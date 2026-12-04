@@ -698,7 +698,7 @@ it("the page text of earlier runs is deleted from storage, not only from the cur
 	const db = new DatabaseSync(path, { readOnly: true });
 	const rows = db
 		.prepare(
-			"SELECT r.content FROM document_revisions r JOIN documents d ON d.id = r.document_id WHERE d.kind = json_quote('piaside.pageReads')",
+			"SELECT r.content FROM document_revisions r JOIN documents d ON d.id = r.document_id WHERE d.kind = 'piaside.pageReads'",
 		)
 		.all();
 	db.close();
