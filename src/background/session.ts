@@ -18,6 +18,7 @@ import { chromeRecordingAccess, Recording } from "./recording.ts";
 import { CaptureQueue } from "./screenshot.ts";
 import { currentSettings, loadSettings, saveSettings } from "./settings.ts";
 import { StorageFull } from "./storage-full.ts";
+import { systemPromptText } from "./system-prompt.ts";
 import { chromeTabGroups } from "./tab-groups.ts";
 import { Tabs } from "./tabs.ts";
 
@@ -145,6 +146,10 @@ export function installPageTools(settings: Settings): Promise<boolean> {
 		installed = key;
 		return true;
 	});
+}
+/** The system prompt and tools the next answer gets, as installed now (design 6.51). */
+export function systemPrompt(): Promise<string> {
+	return systemPromptText(registry, context);
 }
 /** The tabs' chats and newest gestures, kept in `storage.session`. */
 export const tabs = new Tabs(chrome.storage.session, changed);

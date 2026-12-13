@@ -91,6 +91,7 @@ import {
 	recording,
 	session,
 	storageFull,
+	systemPrompt,
 	tabs,
 	wake,
 } from "./session.ts";
@@ -1094,6 +1095,9 @@ async function run(command: Command, tabId: number | null): Promise<unknown> {
 			await deleteAllChats();
 			await drafts.clear();
 			return undefined;
+		case "system-prompt":
+			await offerCurrentTools();
+			return systemPrompt();
 		case "set-model": {
 			const { provider, modelId } = command.model;
 			await catalogReady();

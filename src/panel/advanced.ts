@@ -1,5 +1,5 @@
-// Settings > Advanced (Sites, Local agents, Data) and Settings > Shortcuts. Each control acts when it is used; the panel
-// calls back in when the worker's state, the settings, or Chrome's permissions change.
+// Settings > Advanced (Sites, Local agents, System prompt, Data) and Settings > Shortcuts. Each control acts when it is
+// used; the panel calls back in when the worker's state, the settings, or Chrome's permissions change.
 
 import { t } from "../shared/i18n.ts";
 import {
@@ -48,15 +48,19 @@ export function advancedSection(deps: AdvancedDeps): AdvancedSection {
 		cancelDelete: element<HTMLButtonElement>("cancel-delete"),
 		confirmDelete: element<HTMLButtonElement>("confirm-delete"),
 		copyAgentsCommand: element<HTMLButtonElement>("copy-agents-command"),
+		copySystemPrompt: element<HTMLButtonElement>("copy-system-prompt"),
 		deleteChats: element<HTMLButtonElement>("delete-chats"),
 		deleteConfirm: element("delete-confirm"),
 		deleteResult: element("delete-result"),
 		editShortcuts: element<HTMLButtonElement>("edit-shortcuts"),
 		shortcuts: element("shortcuts"),
+		showSystemPrompt: element<HTMLButtonElement>("show-system-prompt"),
 		sites: element("sites"),
 		sitesHeld: element("sites-held"),
 		sitesProviders: element("sites-providers"),
 		sitesResult: element("sites-result"),
+		systemPrompt: element<HTMLTextAreaElement>("system-prompt"),
+		systemPromptResult: element("system-prompt-result"),
 	};
 
 	// Settings > Advanced > Sites: the sites pi reads without a click (design 6.22), each with Remove.
@@ -203,6 +207,39 @@ export function advancedSection(deps: AdvancedDeps): AdvancedSection {
 
 	// `chrome://` pages open only through the tabs API, not as links.
 	ui.editShortcuts.addEventListener("click", () => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" }));
+
+	// Settings > Advanced > System prompt (design 6.51): read only, as the next answer gets it; each Show asks again.
+
+	ui.copySystemPrompt.append(icon("copy"));
+	copyButton(ui.copySystemPrompt, () => ui.systemPrompt.value, t("copySystemPrompt"));
+
+	/** Counts the Shows, so that only the newest one's reply fills the box. */
+	let systemPromptAsks = 0;
+	function showSystemPrompt(shown: boolean): void {
+		ui.systemPrompt.hidden = !shown;
+		ui.copySystemPrompt.hidden = !shown;
+		ui.showSystemPrompt.textContent = t(shown ? "hide" : "show");
+		ui.showSystemPrompt.setAttribute("aria-expanded", String(shown));
+	}
+	ui.showSystemPrompt.addEventListener("click", () => {
+		if (!ui.systemPrompt.hidden) {
+			showSystemPrompt(false);
+			return;
+		}
+		ui.systemPrompt.value = "";
+		showResult(ui.systemPromptResult, "", null);
+		showSystemPrompt(true);
+		const ask = ++systemPromptAsks;
+		deps.client.request<string>({ type: "system-prompt" }).then(
+			(text) => {
+				if (ask === systemPromptAsks) ui.systemPrompt.value = text;
+			},
+			(error: Error) => {
+				if (ask === systemPromptAsks) showResult(ui.systemPromptResult, error.message, false);
+			},
+		);
+	});
+
 	// Settings > Advanced > Data: Delete all chats, after a confirmation in place (design 6.31).
 	function closeDeleteConfirm(focus: HTMLElement | undefined): void {
 		ui.deleteConfirm.hidden = true;

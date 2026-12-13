@@ -441,7 +441,7 @@
 				</section>
 
 				<details class="group advanced">
-					<summary><span data-i18n="advanced">Advanced</span> <span class="muted" data-i18n="advancedSections">Sites · Local agents · Shortcuts · Diagnostics</span></summary>
+					<summary><span data-i18n="advanced">Advanced</span> <span class="muted" data-i18n="advancedSections">Sites · Local agents · Shortcuts · System prompt · Diagnostics</span></summary>
 					<section aria-labelledby="sites-title">
 						<div class="section-head">
 							<h4 id="sites-title" data-i18n="sites">Sites</h4>
@@ -497,6 +497,18 @@
 						<h4 id="shortcuts-title" data-i18n="shortcuts">Shortcuts</h4>
 						<ul id="shortcuts" class="shortcuts"></ul>
 						<button type="button" id="edit-shortcuts" class="link" data-i18n="changeShortcuts">Change shortcuts</button>
+					</section>
+
+					<section aria-labelledby="system-prompt-title">
+						<div class="section-head">
+							<h4 id="system-prompt-title" data-i18n="systemPrompt">System prompt</h4>
+							<span id="system-prompt-result" class="result" role="status"></span>
+						</div>
+						<div class="system-prompt-actions">
+							<button type="button" id="show-system-prompt" class="link" aria-expanded="false" aria-controls="system-prompt" data-i18n="show">Show</button>
+							<button type="button" id="copy-system-prompt" class="icon-button small" hidden></button>
+						</div>
+						<textarea id="system-prompt" class="system-prompt" readonly rows="16" spellcheck="false" hidden aria-labelledby="system-prompt-title"></textarea>
 					</section>
 
 					<section aria-labelledby="diagnostics-title">

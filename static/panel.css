@@ -2604,6 +2604,27 @@ footer {
 	margin: 4px 0;
 }
 
+.system-prompt-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.system-prompt {
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: 4px;
+	padding: 6px;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	background: var(--panel);
+	color: inherit;
+	font:
+		11px / 1.4 ui-monospace,
+		monospace;
+	resize: vertical;
+}
+
 #agents-command {
 	flex: 1;
 	min-width: 0;
