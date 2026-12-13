@@ -208,36 +208,46 @@ export function advancedSection(deps: AdvancedDeps): AdvancedSection {
 	// `chrome://` pages open only through the tabs API, not as links.
 	ui.editShortcuts.addEventListener("click", () => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" }));
 
-	// Settings > Advanced > System prompt (design 6.51): read only, as the next answer gets it; each Show asks again.
+	// Settings > Advanced > System prompt (design 6.51): read only, as the next answer gets it. Show asks the worker, and
+	// so does each settings change or return to Settings while it is shown.
 
 	ui.copySystemPrompt.append(icon("copy"));
 	copyButton(ui.copySystemPrompt, () => ui.systemPrompt.value, t("copySystemPrompt"));
 
-	/** Counts the Shows, so that only the newest one's reply fills the box. */
+	/** Counts the asks and Hides, so that only the newest ask's reply shows, and none after a Hide. */
 	let systemPromptAsks = 0;
+	function loadSystemPrompt(): void {
+		const ask = ++systemPromptAsks;
+		deps.client.request<string>({ type: "system-prompt" }).then(
+			(text) => {
+				if (ask !== systemPromptAsks) return;
+				showResult(ui.systemPromptResult, "", null);
+				// Unchanged text keeps the scroll position.
+				if (ui.systemPrompt.value !== text) ui.systemPrompt.value = text;
+				ui.copySystemPrompt.hidden = false;
+			},
+			(error: Error) => {
+				if (ask === systemPromptAsks) showResult(ui.systemPromptResult, error.message, false);
+			},
+		);
+	}
 	function showSystemPrompt(shown: boolean): void {
 		ui.systemPrompt.hidden = !shown;
-		ui.copySystemPrompt.hidden = !shown;
+		// Copy shows once there is text to copy.
+		ui.copySystemPrompt.hidden = true;
 		ui.showSystemPrompt.textContent = t(shown ? "hide" : "show");
 		ui.showSystemPrompt.setAttribute("aria-expanded", String(shown));
 	}
 	ui.showSystemPrompt.addEventListener("click", () => {
 		if (!ui.systemPrompt.hidden) {
+			systemPromptAsks += 1;
 			showSystemPrompt(false);
 			return;
 		}
 		ui.systemPrompt.value = "";
 		showResult(ui.systemPromptResult, "", null);
 		showSystemPrompt(true);
-		const ask = ++systemPromptAsks;
-		deps.client.request<string>({ type: "system-prompt" }).then(
-			(text) => {
-				if (ask === systemPromptAsks) ui.systemPrompt.value = text;
-			},
-			(error: Error) => {
-				if (ask === systemPromptAsks) showResult(ui.systemPromptResult, error.message, false);
-			},
-		);
+		loadSystemPrompt();
 	});
 
 	// Settings > Advanced > Data: Delete all chats, after a confirmation in place (design 6.31).
@@ -283,6 +293,7 @@ export function advancedSection(deps: AdvancedDeps): AdvancedSection {
 	function sync(settings: Settings): void {
 		for (const radio of agentRadios) radio.checked = (radio.value === "on") === settings.localAgents;
 		syncAgentsNetwork();
+		if (!ui.systemPrompt.hidden) loadSystemPrompt();
 	}
 
 	return { sync, renderSites, renderAgents, renderShortcuts };
