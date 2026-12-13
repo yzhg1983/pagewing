@@ -9,7 +9,7 @@
 
 import type { Preset } from "./presets.ts";
 
-export const PROTOCOL_VERSION = 46;
+export const PROTOCOL_VERSION = 47;
 export const PANEL_PORT = "panel";
 export const MAX_UNACKED = 4;
 
@@ -355,6 +355,8 @@ export type Command =
 	| { type: "export-chat"; target: number; createdAt?: number }
 	/** Erases every chat; settings, keys, and the sign-in stay (design 6.31). */
 	| { type: "delete-all-chats" }
+	/** Returns the system prompt and tools the next answer gets, as text (design 6.51). */
+	| { type: "system-prompt" }
 	/** The model of the tab's chat, if it has one, and of new chats. */
 	| { type: "set-model"; rev: number; model: ModelChoice }
 	/** Returns `SettingsSaved`, as the prompt commands below do. */

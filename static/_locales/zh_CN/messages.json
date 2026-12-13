@@ -327,7 +327,13 @@
 		"message": "高级"
 	},
 	"advancedSections": {
-		"message": "网站 · 本地智能体 · 快捷键 · 诊断"
+		"message": "网站 · 本地智能体 · 快捷键 · 系统提示词 · 诊断"
+	},
+	"systemPrompt": {
+		"message": "系统提示词"
+	},
+	"copySystemPrompt": {
+		"message": "复制系统提示词"
 	},
 	"sites": {
 		"message": "网站"

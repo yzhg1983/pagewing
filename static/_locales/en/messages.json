@@ -327,7 +327,13 @@
 		"message": "Advanced"
 	},
 	"advancedSections": {
-		"message": "Sites · Local agents · Shortcuts · Diagnostics"
+		"message": "Sites · Local agents · Shortcuts · System prompt · Diagnostics"
+	},
+	"systemPrompt": {
+		"message": "System prompt"
+	},
+	"copySystemPrompt": {
+		"message": "Copy system prompt"
 	},
 	"sites": {
 		"message": "Sites"
