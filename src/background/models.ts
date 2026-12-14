@@ -210,20 +210,43 @@ models.setProvider(withDownloads(deepseekProvider()));
 
 /**
  * Updates the model list from pi.dev (design 6.43). `keyed` names the providers whose new models count; `planModels`
- * are a ChatGPT plan's OpenAI models, or null.
+ * are a ChatGPT plan's OpenAI models, or null, and `earlier` the plan's models before they were read again.
  */
 export function updateModels(
 	keyed: readonly ProviderId[],
 	planModels: readonly string[] | null,
+	earlier: readonly string[] | null = planModels,
 ): Promise<ModelsUpdated> {
-	// With a ChatGPT plan, the picker offers only the plan's OpenAI models: a new one outside it is not new to the user.
-	return updateCatalog(
-		(provider) =>
-			provider === "openai" && planModels !== null
-				? models.getModels(provider).filter((model) => planModels.includes(model.id))
-				: models.getModels(provider),
-		keyed,
-	);
+	// With a ChatGPT plan, the picker offers only the plan's OpenAI models: a new one outside it is not new to the user,
+	// and one the plan has added is.
+	return updateCatalog((provider, after) => {
+		const plan = after ? planModels : earlier;
+		return provider === "openai" && plan !== null
+			? models.getModels(provider).filter((model) => plan.includes(model.id))
+			: models.getModels(provider);
+	}, keyed);
+}
+
+/**
+ * Reads a ChatGPT plan's models again, as Verify does: `before`, the stored ones, and `after`, the ones now stored,
+ * which stay the same when the fetch fails. Both null without a sign-in or before any fetch succeeded. A sign-out or
+ * another sign-in meanwhile gives the stored ones as both, so no model counts as new by comparing two sign-ins.
+ */
+export async function refreshPlanModels(): Promise<{ before: string[] | null; after: string[] | null }> {
+	const credential = await credentials.read("openai");
+	const before = storedPlanModels(credential);
+	if (credential?.type !== "oauth") return { before, after: null };
+	await verifyKey("openai");
+	const now = await credentials.read("openai");
+	const after = storedPlanModels(now);
+	const same = now?.type === "oauth" && now.clientId === credential.clientId && now.signInId === credential.signInId;
+	return same ? { before, after } : { before: after, after };
+}
+
+/** A ChatGPT sign-in's stored plan models, or null. */
+export function storedPlanModels(credential: Credential | undefined): string[] | null {
+	const planModels = credential?.type === "oauth" ? credential.planModels : undefined;
+	return Array.isArray(planModels) && planModels.every((id) => typeof id === "string") ? planModels : null;
 }
 
 /** Rejects, before admission, a send that could not reach the model. Saving a key never sends anything. */
@@ -268,6 +291,27 @@ export function signInModel(
 	const starting = planStartingModel(planModels);
 	const unlisted = current.provider === "openai" && planModels !== null && !planModels.includes(current.modelId);
 	return starting !== null && (!hadCredential || unlisted) ? starting : null;
+}
+
+/** The models a ChatGPT sign-in started on in earlier releases, before `PLAN_MODEL`. */
+const EARLIER_PLAN_MODELS: readonly string[] = ["gpt-6.1-sol"];
+
+/**
+ * A sign-in's one move to a newer `PLAN_MODEL` (design 6.20): `model`, what the default becomes, or null to keep it;
+ * `done`, whether to record the move as made, so it is never made again. A default on an earlier starting model moves;
+ * any other is the user's choice and stays. Nothing happens before the plan lists `PLAN_MODEL`, or once `moved`
+ * (the sign-in's record) is `PLAN_MODEL`.
+ */
+export function planModelMove(
+	current: ModelChoice,
+	moved: unknown,
+	planModels: readonly string[] | null,
+): { model: string | null; done: boolean } {
+	if (moved === PLAN_MODEL || (planModels !== null && !planModels.includes(PLAN_MODEL))) {
+		return { model: null, done: false };
+	}
+	const earlier = current.provider === "openai" && EARLIER_PLAN_MODELS.includes(current.modelId);
+	return { model: earlier ? PLAN_MODEL : null, done: true };
 }
 
 /** pi-ai's thinking levels, lowest first. */
@@ -402,7 +446,9 @@ async function verifyPlan(credential: OAuthCredential): Promise<{ result: KeyChe
 		if (status < 200 || status > 299) return { result: REFUSED[status] ?? "network_error", status };
 		if (planModels !== null) {
 			await credentials.modify("openai", async (current) =>
-				current?.type === "oauth" && current.clientId === credential.clientId
+				current?.type === "oauth" &&
+				current.clientId === credential.clientId &&
+				current.signInId === credential.signInId
 					? { ...current, planModels }
 					: undefined,
 			);

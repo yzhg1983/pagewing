@@ -9,11 +9,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Chats, ChatsDoc } from "../src/background/chats.ts";
 import { MENU_ADD, MENU_PAGE_ASK, MENU_PAGE_PRESET, MENU_PRESET } from "../src/background/menus.ts";
 import { credentials } from "../src/background/models.ts";
+import { loadSettings, saveSettings } from "../src/background/settings.ts";
 import { UNRESOLVED } from "../src/background/tabs.ts";
 import { urlKey } from "../src/background/url-key.ts";
 import { t } from "../src/shared/i18n.ts";
 import { fillTemplate, PAGE_SELECTION, PRESETS } from "../src/shared/presets.ts";
-import { type Draft, type PanelState, PROTOCOL_VERSION } from "../src/shared/protocol.ts";
+import { type Draft, type PanelState, PLAN_MODEL, PROTOCOL_VERSION } from "../src/shared/protocol.ts";
 
 vi.mock("../src/background/session.ts", () => workerSession);
 
@@ -640,6 +641,91 @@ it("a key saved while a removal stops the provider's work waits for the stop; a 
 		expect(stored()).toEqual({ type: "api_key", key: "sk-or-again" });
 	} finally {
 		stop.mockRestore();
+	}
+});
+
+it("Update model list reads the ChatGPT plan's models again, and moves a default left on GPT-6.1 Sol once (design 6.20)", async () => {
+	const shown = await panel(134);
+	const planListed: string[] = [];
+	vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+		const url = String(input);
+		if (url === "https://api.openai.com/v1/models") {
+			planListed.push(url);
+			const slugs = ["gpt-6.1-sol", PLAN_MODEL];
+			return Response.json({ models: slugs.map((slug) => ({ slug, visibility: "list" })) });
+		}
+		if (url.startsWith("https://pi.dev/")) return Response.json([]);
+		return new Response(null, { status: 404 });
+	});
+	try {
+		await credentials.modify("openai", async () => ({
+			type: "oauth",
+			access: "at-1",
+			refresh: "rt-1",
+			expires: Date.now() + 3_600_000,
+			clientId: "oaiapp_1",
+			subject: "user-1",
+			email: null,
+			idToken: "id-1",
+			scopes: [],
+			// Read at the sign-in, before the plan offered the plan model.
+			planModels: ["gpt-6.1-sol"],
+		}));
+		await saveSettings({ model: { provider: "openai", modelId: "gpt-6.1-sol" } });
+		expect(await shown.run({ type: "update-models" })).toMatchObject({ ok: true, result: { added: 1 } });
+		expect(planListed).toHaveLength(1);
+		expect((await loadSettings()).model).toEqual({ provider: "openai", modelId: PLAN_MODEL });
+		expect(await credentials.read("openai")).toMatchObject({
+			planModels: ["gpt-6.1-sol", PLAN_MODEL],
+			planModelMoved: PLAN_MODEL,
+		});
+		// The user goes back to GPT-6.1 Sol: the next update keeps it.
+		await saveSettings({ model: { provider: "openai", modelId: "gpt-6.1-sol" } });
+		expect(await shown.run({ type: "update-models" })).toMatchObject({ ok: true, result: { added: 0 } });
+		expect((await loadSettings()).model).toEqual({ provider: "openai", modelId: "gpt-6.1-sol" });
+	} finally {
+		vi.unstubAllGlobals();
+		await credentials.delete("openai");
+	}
+});
+
+it("moves the default also when every catalog download fails, and never for an ended sign-in (design 6.20)", async () => {
+	const shown = await panel(135);
+	const plan = ["gpt-6.1-sol", PLAN_MODEL];
+	vi.stubGlobal("fetch", async (input: string | URL | Request) =>
+		String(input) === "https://api.openai.com/v1/models"
+			? Response.json({ models: plan.map((slug) => ({ slug, visibility: "list" })) })
+			: new Response(null, { status: 500 }),
+	);
+	const signIn = (fields: Record<string, unknown>) =>
+		credentials.modify("openai", async () => ({
+			type: "oauth",
+			access: "at-1",
+			refresh: "rt-1",
+			expires: Date.now() + 3_600_000,
+			clientId: "oaiapp_1",
+			subject: "user-1",
+			email: null,
+			idToken: "id-1",
+			scopes: [],
+			...fields,
+		}));
+	try {
+		await signIn({ ended: true, access: "", refresh: "", planModels: plan });
+		await saveSettings({ model: { provider: "openai", modelId: "gpt-6.1-sol" } });
+		expect(await shown.run({ type: "verify-key", provider: "openai" })).toMatchObject({
+			result: { result: "expired" },
+		});
+		expect((await loadSettings()).model.modelId).toBe("gpt-6.1-sol");
+		expect(await credentials.read("openai")).not.toHaveProperty("planModelMoved");
+
+		await signIn({ planModels: ["gpt-6.1-sol"] });
+		expect(await shown.run({ type: "update-models" })).toMatchObject({ ok: false });
+		expect((await loadSettings()).model).toEqual({ provider: "openai", modelId: PLAN_MODEL });
+		expect(await credentials.read("openai")).toMatchObject({ planModels: plan, planModelMoved: PLAN_MODEL });
+	} finally {
+		vi.unstubAllGlobals();
+		await credentials.delete("openai");
 	}
 });
 

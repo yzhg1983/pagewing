@@ -23,7 +23,9 @@ import {
 	checkModel,
 	credentials,
 	models,
+	planModelMove,
 	planStartingModel,
+	refreshPlanModels,
 	signInModel,
 	syncPlanWindows,
 	verifyKey,
@@ -381,6 +383,7 @@ it("exchanges the code with the verifier, checks the ID token, and stores the si
 		expires: expect.any(Number),
 		scopes: SCOPE.split(" "),
 		planModels: ["gpt-5.4-mini", "gpt-5.5"],
+		signInId: expect.any(String),
 	});
 	expect(await savedAccount(credentials)).toEqual(ACCOUNT);
 	// As pi-ai: three minutes before OpenAI's expiry.
@@ -724,6 +727,57 @@ it("moves the default to the plan's starting model when its provider had no cred
 	expect(signInModel(luna, true, [PLAN_MODEL])).toBe(PLAN_MODEL);
 	// pi knows none of the plan's models.
 	expect(signInModel(luna, false, ["unknown"])).toBeNull();
+});
+
+it("moves a default left on an earlier starting model to the plan model once, when the plan lists it", () => {
+	const sol61 = { provider: "openai" as const, modelId: "gpt-6.1-sol" };
+	const luna = { provider: "openai" as const, modelId: RECOMMENDED_MODELS.openai };
+	expect(PLAN_MODEL).not.toBe(sol61.modelId);
+	expect(planModelMove(sol61, undefined, [sol61.modelId, PLAN_MODEL])).toEqual({ model: PLAN_MODEL, done: true });
+	// Before any plan list, the plan model is assumed, as for a sign-in's starting model.
+	expect(planModelMove(sol61, undefined, null)).toEqual({ model: PLAN_MODEL, done: true });
+	// Any other default is the user's choice: it stays, and the move counts as made.
+	expect(planModelMove(luna, undefined, [PLAN_MODEL])).toEqual({ model: null, done: true });
+	expect(planModelMove({ provider: "openrouter", modelId: "openai/gpt-6.1-sol" }, undefined, null)).toEqual({
+		model: null,
+		done: true,
+	});
+	// Not before the plan lists the plan model, and never again once made.
+	expect(planModelMove(sol61, undefined, [sol61.modelId])).toEqual({ model: null, done: false });
+	expect(planModelMove(sol61, PLAN_MODEL, [PLAN_MODEL])).toEqual({ model: null, done: false });
+	// A move made for an earlier plan model does not stop the next one.
+	expect(planModelMove(sol61, "gpt-6-sol", [PLAN_MODEL])).toEqual({ model: PLAN_MODEL, done: true });
+});
+
+it("keeps a later sign-in's plan models from a Verify of the earlier one to the same account that answers late", async () => {
+	const answer = Promise.withResolvers<Response>();
+	serve((url) => (url === "https://api.openai.com/v1/models" ? answer.promise : new Response(null, { status: 404 })));
+	await signedIn({ signInId: "first" });
+	const verifying = verifyKey("openai");
+	await vi.waitFor(() => expect(calls.some(({ url }) => url === "https://api.openai.com/v1/models")).toBe(true));
+	await signedIn({ signInId: "second", planModels: ["gpt-5.5"] });
+	answer.resolve(json(PLAN));
+	expect(await verifying).toEqual({ result: "accepted", status: 200 });
+	expect(await credentials.read("openai")).toMatchObject({ signInId: "second", planModels: ["gpt-5.5"] });
+});
+
+it("reads a plan's models again for Update model list, and keeps the stored ones when OpenAI does not answer", async () => {
+	expect(await refreshPlanModels()).toEqual({ before: null, after: null });
+	openai();
+	await signedIn({ planModels: ["gpt-5.5"] });
+	expect(await refreshPlanModels()).toEqual({ before: ["gpt-5.5"], after: ["gpt-5.4-mini", "gpt-5.5"] });
+	serve(() => json({ error: { message: "down" } }, 503));
+	const stored = ["gpt-5.4-mini", "gpt-5.5"];
+	expect(await refreshPlanModels()).toEqual({ before: stored, after: stored });
+	// Signed in again while the plan was read: the two sign-ins' lists are not compared.
+	const answer = Promise.withResolvers<Response>();
+	serve((url) => (url === "https://api.openai.com/v1/models" ? answer.promise : new Response(null, { status: 404 })));
+	await signedIn({ signInId: "first", planModels: ["gpt-5.5"] });
+	const refreshing = refreshPlanModels();
+	await vi.waitFor(() => expect(calls.some(({ url }) => url === "https://api.openai.com/v1/models")).toBe(true));
+	await signedIn({ signInId: "second", planModels: ["gpt-5.4-mini"] });
+	answer.resolve(json(PLAN));
+	expect(await refreshing).toEqual({ before: ["gpt-5.4-mini"], after: ["gpt-5.4-mini"] });
 });
 
 it("sends with a sign-in only with access to the API and the token endpoint, never once it ended, nor for another provider", async () => {
