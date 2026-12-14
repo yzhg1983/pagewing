@@ -750,11 +750,16 @@ it("moves a default left on an earlier starting model to the plan model once, wh
 });
 
 it("keeps a later sign-in's plan models from a Verify of the earlier one to the same account that answers late", async () => {
+	const asked = Promise.withResolvers<void>();
 	const answer = Promise.withResolvers<Response>();
-	serve((url) => (url === "https://api.openai.com/v1/models" ? answer.promise : new Response(null, { status: 404 })));
+	serve((url) => {
+		if (url !== "https://api.openai.com/v1/models") return new Response(null, { status: 404 });
+		asked.resolve();
+		return answer.promise;
+	});
 	await signedIn({ signInId: "first" });
 	const verifying = verifyKey("openai");
-	await vi.waitFor(() => expect(calls.some(({ url }) => url === "https://api.openai.com/v1/models")).toBe(true));
+	await asked.promise;
 	await signedIn({ signInId: "second", planModels: ["gpt-5.5"] });
 	answer.resolve(json(PLAN));
 	expect(await verifying).toEqual({ result: "accepted", status: 200 });
@@ -770,11 +775,17 @@ it("reads a plan's models again for Update model list, and keeps the stored ones
 	const stored = ["gpt-5.4-mini", "gpt-5.5"];
 	expect(await refreshPlanModels()).toEqual({ before: stored, after: stored });
 	// Signed in again while the plan was read: the two sign-ins' lists are not compared.
+	const asked = Promise.withResolvers<void>();
 	const answer = Promise.withResolvers<Response>();
-	serve((url) => (url === "https://api.openai.com/v1/models" ? answer.promise : new Response(null, { status: 404 })));
+	serve((url) => {
+		if (url !== "https://api.openai.com/v1/models") return new Response(null, { status: 404 });
+		asked.resolve();
+		return answer.promise;
+	});
 	await signedIn({ signInId: "first", planModels: ["gpt-5.5"] });
 	const refreshing = refreshPlanModels();
-	await vi.waitFor(() => expect(calls.some(({ url }) => url === "https://api.openai.com/v1/models")).toBe(true));
+	// The fetch has started, so the read of the first sign-in is done.
+	await asked.promise;
 	await signedIn({ signInId: "second", planModels: ["gpt-5.4-mini"] });
 	answer.resolve(json(PLAN));
 	expect(await refreshing).toEqual({ before: ["gpt-5.4-mini"], after: ["gpt-5.4-mini"] });
