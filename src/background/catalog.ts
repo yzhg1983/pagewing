@@ -40,11 +40,11 @@ export function catalogUpdatedAt(): number | null {
 
 /**
  * Downloads the four providers' catalogs and lays them over the bundled ones. `listed` gives the models a provider
- * offers the user now; `keyed` names the providers whose new models count. One update runs at a time: a second call
+ * offers the user, before the update or (`after`) after it; `keyed` names the providers whose new models count. One update runs at a time: a second call
  * joins it. Rejects only when no provider could be updated.
  */
 export function updateCatalog(
-	listed: (provider: ProviderId) => readonly Model<Api>[],
+	listed: (provider: ProviderId, after: boolean) => readonly Model<Api>[],
 	keyed: readonly ProviderId[],
 ): Promise<ModelsUpdated> {
 	running ??= runUpdate(listed, keyed).finally(() => {
@@ -54,13 +54,14 @@ export function updateCatalog(
 }
 
 async function runUpdate(
-	listed: (provider: ProviderId) => readonly Model<Api>[],
+	listed: (provider: ProviderId, after: boolean) => readonly Model<Api>[],
 	keyed: readonly ProviderId[],
 ): Promise<ModelsUpdated> {
 	await catalogReady();
 	const providers = Object.keys(PROVIDERS) as ProviderId[];
-	const ids = () => new Set(keyed.flatMap((provider) => listed(provider).map((model) => `${provider}/${model.id}`)));
-	const before = ids();
+	const ids = (after: boolean) =>
+		new Set(keyed.flatMap((provider) => listed(provider, after).map((model) => `${provider}/${model.id}`)));
+	const before = ids(false);
 	const results = await Promise.allSettled(providers.map(download));
 	const failed = providers.filter((_, index) => results[index]?.status === "rejected");
 	if (failed.length === providers.length) {
@@ -75,7 +76,7 @@ async function runUpdate(
 	// One write after all four settle: a worker stop mid-update leaves the previous download whole.
 	await chrome.storage.local.set({ [STORAGE_KEY]: next });
 	use(next);
-	const after = ids();
+	const after = ids(true);
 	return { added: [...after].filter((id) => !before.has(id)).length, failed };
 }
 

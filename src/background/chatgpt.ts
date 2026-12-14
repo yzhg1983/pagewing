@@ -45,6 +45,8 @@ type Pending = { state: string; nonce: string; verifier: string; startedAt: numb
 /**
  * The stored sign-in: pi-ai's OAuth credential, its account, and the plan's model IDs once a fetch succeeded. `ended`:
  * OpenAI ended the session; the tokens are cleared, and the ID token stays as the next sign-in's `id_token_hint`.
+ * `planModelMoved`: the `PLAN_MODEL` this sign-in's one move of the default was made for (design 6.20). `signInId`
+ * tells this sign-in from a later one to the same account; sign-ins before 0.4.9 have none.
  */
 export type PlanCredential = OAuthCredential & {
 	clientId: string;
@@ -53,6 +55,8 @@ export type PlanCredential = OAuthCredential & {
 	idToken: string;
 	scopes: string[];
 	planModels?: string[];
+	planModelMoved?: string;
+	signInId?: string;
 	ended?: true;
 };
 
@@ -457,7 +461,15 @@ export async function finishSignIn(
 			{ clientId, nonce: pending.nonce, ...(pending.account === null ? {} : { subject: pending.account.subject }) },
 			await keySet(signal),
 		);
-		let credential: PlanCredential = { type: "oauth", clientId, subject, email, idToken, ...tokens(token) };
+		let credential: PlanCredential = {
+			type: "oauth",
+			clientId,
+			signInId: crypto.randomUUID(),
+			subject,
+			email,
+			idToken,
+			...tokens(token),
+		};
 		const plan = await fetchPlanModels(credential.access).catch(() => undefined);
 		if (plan?.models) credential = { ...credential, planModels: plan.models };
 		const signedIn = credential;

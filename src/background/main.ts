@@ -14,12 +14,15 @@ import {
 	type Draft,
 	isProvider,
 	MAX_URL_CHARS,
+	type ModelChoice,
 	type ModelInfo,
+	type ModelsUpdated,
 	type Notice,
 	PANEL_PORT,
 	type PageMessage,
 	type PageRef,
 	type PanelState,
+	PLAN_MODEL,
 	PROVIDERS,
 	type ProviderId,
 	pageTitle,
@@ -65,9 +68,12 @@ import {
 	credentials,
 	hasHostPermission,
 	models,
+	planModelMove,
+	refreshPlanModels,
 	sentThinking,
 	signInEnded,
 	signInModel,
+	storedPlanModels,
 	syncPlanWindows,
 	updateModels,
 	verifyKey,
@@ -122,6 +128,7 @@ chrome.runtime.onInstalled.addListener(() => {
 	// The toolbar click goes to `action.onClicked`, which grants activeTab and opens the panel itself.
 	void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
 	void wake("install");
+	void movePlanDefault().catch(() => {});
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -1183,6 +1190,7 @@ async function run(command: Command, tabId: number | null): Promise<unknown> {
 		case "verify-key": {
 			const check = await verifyKey(command.provider);
 			// Verify of a ChatGPT sign-in also updates the plan's models.
+			if (command.provider === "openai") await movePlanDefault();
 			await refreshAccess();
 			await appendLog(
 				(await session()).harness,
@@ -1191,10 +1199,12 @@ async function run(command: Command, tabId: number | null): Promise<unknown> {
 			return check;
 		}
 		case "update-models": {
-			await loadAccess();
+			await refreshAccess();
 			const keyed = (Object.keys(PROVIDERS) as ProviderId[]).filter((provider) => access?.[provider].key);
-			const { plan, planModels } = access?.openai ?? { plan: false, planModels: null };
-			const updated = await updateModels(keyed, plan ? planModels : null);
+			updatingModels ??= updateModelList(keyed).finally(() => {
+				updatingModels = undefined;
+			});
+			const updated = await updatingModels;
 			// The update is stored and in use: a log that cannot be written must not report it failed.
 			await appendLog(
 				currentSession()?.harness,
@@ -1328,6 +1338,7 @@ async function completeSignIn(search: string): Promise<{ ok: true; welcome: bool
 		// A plan has no per-token bill, so its starting model thinks too.
 		if (modelId !== null)
 			settings = await saveSettings({ model: { provider: "openai", modelId }, thinking: "medium" });
+		await movePlanDefault();
 		await appendLog((await session()).harness, "ChatGPT sign-in saved");
 		return { ok: true, welcome };
 	} catch (error) {
@@ -1335,6 +1346,47 @@ async function completeSignIn(search: string): Promise<{ ok: true; welcome: bool
 		await appendLog((await session()).harness, `ChatGPT sign-in failed: ${errorText(error)}`).catch(() => {});
 		return { ok: false, error: errorText(error) };
 	}
+}
+
+/** The Update model list that runs; a second click joins it. */
+let updatingModels: Promise<ModelsUpdated> | undefined;
+
+/**
+ * Update model list: the catalogs from pi.dev, and a ChatGPT plan's models read again as Verify reads them, so a model
+ * OpenAI added to the plan shows without a new sign-in (design 6.43). The plan's models are in use, and the default
+ * moved, also when every catalog download fails.
+ */
+async function updateModelList(keyed: readonly ProviderId[]): Promise<ModelsUpdated> {
+	const plan = await refreshPlanModels();
+	try {
+		return await updateModels(keyed, plan.after, plan.before);
+	} finally {
+		await movePlanDefault().catch(() => {});
+		await refreshAccess();
+	}
+}
+
+/**
+ * Once per ChatGPT sign-in, when its plan lists `PLAN_MODEL`: a default still on an earlier release's starting model
+ * moves to it (design 6.20). Chats keep their models. Decided and recorded under the credential store's lock, so a
+ * sign-out, an ended sign-in, or a second run sees the credential as it is; the default is checked again inside the
+ * settings update, so a model chosen meanwhile stays.
+ */
+async function movePlanDefault(): Promise<void> {
+	let moved = false;
+	await credentials.modify("openai", async (current) => {
+		if (current?.type !== "oauth" || current.ended === true) return undefined;
+		const decide = (model: ModelChoice) => planModelMove(model, current.planModelMoved, storedPlanModels(current));
+		if (!decide((await loadSettings()).model).done) return undefined;
+		settings = await saveSettings((latest) => {
+			const { model } = decide(latest.model);
+			moved = model !== null;
+			return model === null ? {} : { model: { provider: "openai", modelId: model } };
+		});
+		return { ...current, planModelMoved: PLAN_MODEL };
+	});
+	// A panel that connected meanwhile gets the new default.
+	if (moved) schedule();
 }
 
 /**
@@ -1377,13 +1429,11 @@ function loadAccess(): Promise<void> {
 			for (const provider of Object.keys(PROVIDERS) as ProviderId[]) {
 				const credential = await credentials.read(provider);
 				const plan = credential?.type === "oauth" && provider === "openai";
-				const planModels = plan ? credential.planModels : undefined;
 				next[provider] = {
 					key: credential !== undefined,
 					permission: await hasHostPermission(provider, credential),
 					plan,
-					planModels:
-						Array.isArray(planModels) && planModels.every((id) => typeof id === "string") ? planModels : null,
+					planModels: plan ? storedPlanModels(credential) : null,
 				};
 			}
 			access = next;

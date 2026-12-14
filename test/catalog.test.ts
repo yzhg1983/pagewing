@@ -238,6 +238,15 @@ describe("Update model list", () => {
 		expect(await updateModels(["openai"], ["gpt-plan-new"])).toEqual({ added: 1, failed: [] });
 	});
 
+	it("counts a model the ChatGPT plan has added since its list was last read", async () => {
+		serve({ openrouter: { modified: NEWER, body: [] } });
+		const known = models.getModels("openai")[0]?.id ?? "";
+		expect(await updateModels(["openai"], ["gpt-plan-new", known], ["gpt-plan-new"])).toEqual({
+			added: 1,
+			failed: [],
+		});
+	});
+
 	it("leaves out a download that is not newer than the bundled catalog", async () => {
 		serve({ openrouter: { modified: OLDER, body: [entry("vendor/old")] }, deepseek: { body: [entry("x")] } });
 		await updateModels(["openrouter"], null);
