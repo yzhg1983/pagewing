@@ -43,7 +43,8 @@ Providers > OpenAI), OpenAI may search the web for a request.
 When you click Update in Settings > Models, Pagewing downloads the list of models for each provider from
 pi.dev, the model catalog of the pi project that Pagewing is built on. The request carries no key, message, page,
 cookie, or referrer; like any web request, it shows pi.dev your IP address and browser. Pagewing never contacts pi.dev
-on its own.
+on its own. With Sign in with ChatGPT, Update also asks OpenAI which models your plan offers, with your sign-in, as
+signing in and Verify do.
 
 ## Keys and sign-in
 

@@ -103,7 +103,8 @@ removes that access when the sign-in ends. Sign in at OpenAI and click Continue.
 Pagewing comes with a list of each provider's models. When a provider adds a model after that, Settings > Models >
 Update downloads the current list from pi.dev, the pi project's catalog, and the model picker lists the new models.
 Nothing of yours is sent; the line below says when the list was last updated and how many models are new. In the
-picker, a search that finds nothing links to the button.
+picker, a search that finds nothing links to the button. With Sign in with ChatGPT, Update also asks OpenAI again which
+models your plan offers, so a model OpenAI adds to the plan shows without signing in again.
 
 ## Asking about a page
 
@@ -226,6 +227,7 @@ Open Settings with the button at the top of the panel. The defaults below are th
 | Tools | Read page, Observe page, Screenshot page, Console and network: Off or On. Act on page, Run script: Off, Ask, or On. Page tool calls per answer, 5 to 200 ([How the agent works](#how-the-agent-works)) | Read page, Observe page, Screenshot page, Console and network On; Act on page, Run script Ask; 50 calls |
 | Advanced > Sites | The sites pi uses without asking: remove one, or Allow all sites ([Sites](#sites)) | None |
 | Advanced > Shortcuts | Shows the current shortcuts, and opens Chrome's page to change them ([Shortcuts](#shortcuts)) | - |
+| Advanced > System prompt | Show: what the next answer gets, its instructions and the tools offered, read only, with Copy | - |
 | Advanced > Diagnostics | Opens the extension's status, test probes, and log ([Diagnostics](#diagnostics)) | - |
 | Advanced > Data | Delete all chats; settings, keys, and sign-in stay ([Chats and History](#chats-and-history)) | - |
 
