@@ -558,10 +558,12 @@ function instructions({ tools, scriptsBlocked }: PageToolOffer): string {
 message may end with "[Attached page: ...]". When that note says the tab has moved, the user most likely means the \
 page the tab shows now: the page tools work on that page, not the attached one. A message may also carry images and \
 text files the user attached, each file between "[Attached file: ...]" and "[End of file ...]".`,
-		// The panel draws Mermaid (design 6.32), but a model not told so draws boxes with characters.
-		`For diagrams in your answer, use a fenced \`\`\`mermaid block rather than character art, unless the user asks for \
-another format. The panel draws supported diagrams, such as flowcharts, sequence diagrams, and state diagrams, as \
-pictures.`,
+		// The panel draws Mermaid and SVG (design 6.32, 6.52), but a model not told so draws boxes with characters, or says
+		// it cannot draw. Which one fits is the model's choice (owner, 6.52); what the panel draws of each, it cannot know.
+		`For diagrams or illustrations, use a fenced \`\`\`mermaid or \`\`\`svg block rather than character art, unless the \
+user asks for another format. The panel shows supported blocks as pictures. Mermaid support covers the diagram types \
+built into Mermaid 12.1.0, such as flowcharts, sequence, class, state, ER, gantt, pie, and mindmap diagrams, but not \
+plug-ins such as ZenUML. In the pictures, scripts and links do not work, and external resources are not loaded.`,
 	];
 	if (tools.read !== "off")
 		lines.push(`Call ${READ_PAGE} when the answer needs page content not already in the message. \
