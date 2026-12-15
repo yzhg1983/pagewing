@@ -1,4 +1,4 @@
-// Mermaid diagrams in the production panel (design 6.32): a faux model streams an answer with diagrams, and the run
+// Mermaid diagrams and SVG pictures in the production panel (design 6.32, 6.52): a faux model streams an answer with diagrams, and the run
 // checks the pictures, their bounds, the fallbacks to code, the theme, the viewer, and the page's CSP. Only a loopback
 // page and an in-process faux provider, in a disposable Chrome profile and temporary bundle; it writes light.png and
 // dark.png to the artifacts folder. No installed dist/, accounts, or paid requests.
@@ -45,6 +45,18 @@ const answer = [
 	"Done.",
 ].join("\n\n");
 const sixth = "```mermaid\ngraph LR\n  X --> Y\n```";
+// SVG pictures (design 6.52): one without its namespace, with a script, a handler, and an external image that must do
+// nothing; one as XML after a declaration; one not well-formed, which stays code.
+const svgAnswer = [
+	"An icon:",
+	'```svg\n<svg width="40" height="40" onload="top.__svgRan = 1"><script>top.__svgRan = 1</script><rect width="40" height="40" fill="#f00"/><image href="http://example.com/x.png" width="10" height="10"/></svg>\n```',
+	"As XML:",
+	'```xml\n<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>\n```',
+	"Broken:",
+	"```svg\n<svg><rect></svg>\n```",
+	"Past the cap (lowered for this test):",
+	'```svg\n<svg width="4" height="4"/>\n```',
+].join("\n\n");
 const entry = join(dir, "entry.mjs");
 writeFileSync(
 	entry,
@@ -90,6 +102,19 @@ await build({
 	entryPoints: { panel: "src/panel/panel.ts", "diagram-worker": "src/panel/diagram-worker.ts" },
 	outdir: ext,
 	plugins: [
+		{
+			name: "test-only-picture-caps",
+			setup(builder) {
+				// Lower caps, so that the pictures past them are few: the sixth diagram, and the fourth SVG.
+				builder.onLoad({ filter: /\/panel\/diagram\.ts$/ }, ({ path }) => ({
+					contents: readFileSync(path, "utf8")
+						.replace("MAX_DIAGRAMS = 50;", "MAX_DIAGRAMS = 5;")
+						.replace("MAX_SVGS = 50;", "MAX_SVGS = 3;"),
+					loader: "ts",
+					resolveDir: join(repo, "src/panel"),
+				}));
+			},
+		},
 		{
 			name: "test-only-slow-diagram",
 			setup(builder) {
@@ -304,6 +329,63 @@ try {
 		viewer,
 	);
 	await panel.keyboard.press("Escape");
+
+	// SVG, still in the dark theme.
+	await worker.evaluate((text) => globalThis.__piDiagrams.answer(text), svgAnswer);
+	await panel.locator("#composer").fill("Draw an icon.");
+	await panel.locator("#send").click();
+	await poll(async () => (await panel.locator(".msg.live").count()) === 0, "SVG answer finished", 60_000);
+	const svgBox = panel.locator(".msg.assistant").last();
+	await poll(async () => (await svgBox.locator(".diagram.svg img").count()) === 2, "two SVG pictures");
+	const icon = await svgBox
+		.locator(".diagram.svg img")
+		.first()
+		.evaluate(async (image) => {
+			const canvas = document.createElement("canvas");
+			canvas.width = image.naturalWidth;
+			canvas.height = image.naturalHeight;
+			const drawing = canvas.getContext("2d");
+			drawing.drawImage(image, 0, 0);
+			return {
+				src: image.src,
+				width: image.naturalWidth,
+				pixel: [...drawing.getImageData(20, 20, 1, 1).data],
+				card: getComputedStyle(image.parentElement).backgroundColor,
+				ran: window.__svgRan ?? null,
+			};
+		});
+	check(
+		"an SVG block without its namespace shows as a blob: picture, on white in the dark theme",
+		icon.src.startsWith("blob:") &&
+			icon.width === 40 &&
+			icon.pixel.join() === "255,0,0,255" &&
+			icon.card === "rgb(255, 255, 255)",
+		icon,
+	);
+	check("its script and handler do not run", icon.ran === null);
+	const xml = await svgBox
+		.locator(".diagram.svg img")
+		.nth(1)
+		.evaluate((image) => ({ natural: image.naturalWidth, shown: image.getBoundingClientRect().width }));
+	check(
+		"an XML block that starts with an svg element shows too, sized from its viewBox; a broken one and one past the cap stay code",
+		(await svgBox.locator(".diagram.svg .diagram-source pre").nth(1).textContent()).startsWith("<?xml") &&
+			xml.natural === 400 &&
+			xml.shown > 300 &&
+			(await svgBox.locator(":scope > .md > .code pre.svg").count()) === 2,
+		xml,
+	);
+	await svgBox.locator(".diagram.svg .diagram-open").first().click();
+	check(
+		"a click shows the SVG picture full size",
+		await panel.evaluate(
+			(src) => document.querySelector("#viewer").open && document.querySelector("#viewer-image").src === src,
+			icon.src,
+		),
+	);
+	await panel.keyboard.press("Escape");
+	await svgBox.scrollIntoViewIfNeeded();
+	await panel.screenshot({ path: join(dir, "svg.png") });
 
 	check("no external requests", external.length === 0, external);
 	check("no panel errors or CSP reports", problems.length === 0, problems);

@@ -6,7 +6,7 @@ function html(nodes: MdNode[]): string {
 	return nodes
 		.map((node) => {
 			if (node.type === "text") return node.text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-			const attributes = `${node.href === undefined ? "" : ` href="${node.href}"`}${node.start === undefined ? "" : ` start="${node.start}"`}${node.mermaid ? ' class="mermaid"' : ""}`;
+			const attributes = `${node.href === undefined ? "" : ` href="${node.href}"`}${node.start === undefined ? "" : ` start="${node.start}"`}${node.mermaid ? ' class="mermaid"' : ""}${node.svg ? ' class="svg"' : ""}`;
 			return node.tag === "br" || node.tag === "hr"
 				? `<${node.tag}>`
 				: `<${node.tag}${attributes}>${html(node.children)}</${node.tag}>`;
@@ -106,6 +106,22 @@ it("marks closed mermaid fences as diagrams, and only those", () => {
 	);
 });
 
+it("marks closed svg fences, and xml fences that start with an svg element, as SVG pictures", () => {
+	const svg = '<svg viewBox="0 0 1 1"><rect width="1" height="1"/></svg>';
+	expect(md(`\`\`\`svg\n${svg}\n\`\`\``)).toBe(`<pre class="svg"><code>${svg.replaceAll("<", "&lt;")}</code></pre>`);
+	expect(md("~~~ SVG icon\n<svg/>\n~~~")).toBe('<pre class="svg"><code>&lt;svg/></code></pre>');
+	const prolog = '<?xml version="1.0"?>\n<!DOCTYPE svg>\n<!-- an <svg> icon -->\n<svg>\n</svg>';
+	expect(md(`\`\`\`xml\n${prolog}\n\`\`\``)).toMatch(/^<pre class="svg">/);
+	expect(md("```xml\n<svg/>\n```")).toBe('<pre class="svg"><code>&lt;svg/></code></pre>');
+	// Other XML, a fence still streaming, and other info strings stay code.
+	expect(md("```xml\n<note><svg/></note>\n```\n\n```xml\n<svgx/>\n```\n\n```svg\n<svg>")).toBe(
+		"<pre><code>&lt;note>&lt;svg/>&lt;/note></code></pre><pre><code>&lt;svgx/></code></pre><pre><code>&lt;svg></code></pre>",
+	);
+	expect(md("```html\n<svg/>\n```\n\n```svgz\n<svg/>\n```")).toBe(
+		"<pre><code>&lt;svg/></code></pre><pre><code>&lt;svg/></code></pre>",
+	);
+});
+
 /** Just enough of `Document` for `renderMarkdown`. */
 type FakeNode = { name: string; text?: string; attributes: Record<string, string>; children: FakeNode[] };
 function fakeNode(name: string, text?: string) {
@@ -152,6 +168,8 @@ it("renders links with a new-tab target and no opener, and falls back to text", 
 	expect(list).toMatchObject({ name: "ol", attributes: { start: "3" } });
 	const diagram = renderMarkdown(parseMarkdown("```mermaid\nA\n```"), fakeDocument) as unknown as FakeNode;
 	expect(diagram.children[0]).toMatchObject({ name: "pre", attributes: { class: "mermaid" } });
+	const picture = renderMarkdown(parseMarkdown("```svg\n<svg/>\n```"), fakeDocument) as unknown as FakeNode;
+	expect(picture.children[0]).toMatchObject({ name: "pre", attributes: { class: "svg" } });
 	expect(paragraph).toMatchObject({ name: "p", attributes: { dir: "auto" } });
 
 	const broken = {

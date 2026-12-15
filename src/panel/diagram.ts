@@ -7,10 +7,18 @@
 // MAX_DIAGRAMS per answer, one render at a time, and a render that runs past RENDER_MS ends the worker. The limit starts
 // when the worker is ready; one that is not within START_MS is ended too. Each diagram renders once per theme: the
 // panel redraws a streaming answer on every update.
+//
+// SVG in answers (design 6.52) takes the same path without the worker: the source is the picture, shown as an image
+// once it decodes, at most MAX_SVG_SOURCE_CHARS of it, and MAX_SVGS per answer.
 
 export const MAX_DIAGRAM_CHARS = 10_000;
-/** Per answer; later fences stay code. */
-export const MAX_DIAGRAMS = 5;
+export const MAX_SVG_SOURCE_CHARS = 200_000;
+/**
+ * Mermaid fences per answer, and SVG ones apart; later fences stay code. A backstop against a runaway answer of many
+ * small pictures, whose cache (MAX_CACHED) both fit in; normal answers never reach it.
+ */
+export const MAX_DIAGRAMS = 50;
+export const MAX_SVGS = 50;
 export const RENDER_MS = 3000;
 export const START_MS = 15_000;
 /** Pictures kept; the oldest goes first. */
@@ -44,24 +52,45 @@ export class Diagrams {
 	/** Object URLs by colors and source; null for a source that cannot be drawn. */
 	#urls = new Map<string, Promise<string | null>>();
 	#generation = 0;
+	readonly #decodes: (url: string) => Promise<boolean>;
 
-	constructor(start: () => Worker, limitMs = RENDER_MS) {
+	/** `decodes` tells whether an SVG picture's URL shows as an image. */
+	constructor(start: () => Worker, limitMs = RENDER_MS, decodes = imageDecodes) {
 		this.#start = start;
 		this.#limitMs = limitMs;
+		this.#decodes = decodes;
 	}
 
 	/** The picture of `source` in `colors`, as an object URL that lives until `drop()`; null if there is none. */
 	url(source: string, colors: DiagramColors): Promise<string | null> {
 		if (source.length > MAX_DIAGRAM_CHARS) return Promise.resolve(null);
-		const key = JSON.stringify([colors, source]);
+		return this.#cached(JSON.stringify([colors, source]), async () => {
+			const svg = await this.#svg(source, colors);
+			return svg === null ? null : URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+		});
+	}
+
+	/** The picture of SVG `source`, as `url()` gives one; null if it is too long or does not decode. */
+	svgUrl(source: string): Promise<string | null> {
+		if (source.length > MAX_SVG_SOURCE_CHARS) return Promise.resolve(null);
+		return this.#cached(JSON.stringify(["svg", source]), async () => {
+			const url = URL.createObjectURL(new Blob([svgImage(source)], { type: "image/svg+xml" }));
+			if (await this.#decodes(url)) return url;
+			URL.revokeObjectURL(url);
+			return null;
+		});
+	}
+
+	/** The cached URL for `key`, else the one `make` gives; one made for a chat no longer shown is freed. */
+	#cached(key: string, make: () => Promise<string | null>): Promise<string | null> {
 		let url = this.#urls.get(key);
 		if (url === undefined) {
 			const generation = this.#generation;
-			url = this.#svg(source, colors).then((svg) =>
-				svg === null || generation !== this.#generation
-					? null
-					: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })),
-			);
+			url = make().then((made) => {
+				if (generation === this.#generation) return made;
+				revoke(made);
+				return null;
+			});
 			this.#urls.set(key, url);
 			if (this.#urls.size > MAX_CACHED) {
 				const [oldest, found] = this.#urls.entries().next().value!;
@@ -141,6 +170,66 @@ export class Diagrams {
 		this.#current = undefined;
 		current.job.done(svg);
 		this.#next();
+	}
+}
+
+/** The long side, in CSS pixels, of an SVG picture sized only by its `viewBox`. */
+const SVG_VIEWBOX_SIDE = 400;
+
+/** What may come before the root element: white space, an XML declaration, a doctype, and comments. */
+const PROLOG = /(?:\s+|<\?xml\b[^>]*\?>|<!DOCTYPE\b[^>]*>|<!--(?:(?!-->)[\s\S]){0,10000}-->)*/y;
+/** One attribute of a start tag; its value is quoted, as XML requires. */
+const ATTRIBUTE = /\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+
+/**
+ * `source` ready to show as an image, by changes to its root `<svg` element: the SVG namespace if it has none, which
+ * Chrome needs to draw it, and the XLink one if `xlink:` is used undeclared, which is otherwise not well-formed XML.
+ * Without a width or height, it gets both from its `viewBox`, SVG_VIEWBOX_SIDE on the long side: an image with none
+ * has no size of its own and would shrink to nothing in its card. Unchanged when the root is not an `<svg` start tag
+ * of quoted attributes; it then shows only if it decodes as it is.
+ */
+export function svgImage(source: string): string {
+	PROLOG.lastIndex = 0;
+	PROLOG.exec(source);
+	const name = PROLOG.lastIndex + "<svg".length;
+	if (!/^<svg[\s/>]/i.test(source.slice(PROLOG.lastIndex, name + 1))) return source;
+	const attributes = new Map<string, string>();
+	let end = name;
+	for (;;) {
+		ATTRIBUTE.lastIndex = end;
+		const found = ATTRIBUTE.exec(source);
+		if (found === null) break;
+		attributes.set(found[1]!, found[2] ?? found[3]!);
+		end = ATTRIBUTE.lastIndex;
+	}
+	if (!/^\s*\/?>/.test(source.slice(end, end + 1000))) return source;
+	let added = "";
+	if (!attributes.has("xmlns")) added += ' xmlns="http://www.w3.org/2000/svg"';
+	if (source.includes("xlink:") && !attributes.has("xmlns:xlink"))
+		added += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+	const box = (attributes.get("viewBox") ?? "")
+		.trim()
+		.split(/[\s,]+/)
+		.map(Number);
+	const [width, height] = box.length === 4 ? [box[2]!, box[3]!] : [0, 0];
+	const sized = width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height);
+	if (!attributes.has("width") && !attributes.has("height") && sized) {
+		// At least a pixel: a thin viewBox would round its short side to nothing.
+		const side = (length: number) => Math.max(1, Math.round((length / Math.max(width, height)) * SVG_VIEWBOX_SIDE));
+		added += ` width="${side(width)}" height="${side(height)}"`;
+	}
+	return `${source.slice(0, name)}${added}${source.slice(name)}`;
+}
+
+/** Whether `url` decodes as an image of some size. */
+async function imageDecodes(url: string): Promise<boolean> {
+	const image = new Image();
+	image.src = url;
+	try {
+		await image.decode();
+		return image.naturalWidth > 0 && image.naturalHeight > 0;
+	} catch {
+		return false;
 	}
 }
 

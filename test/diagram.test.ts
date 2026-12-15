@@ -1,6 +1,13 @@
 import { resolveObjectURL } from "node:buffer";
 import { afterEach, expect, it, vi } from "vitest";
-import { type DiagramRequest, Diagrams, MAX_DIAGRAM_CHARS, START_MS } from "../src/panel/diagram.ts";
+import {
+	type DiagramRequest,
+	Diagrams,
+	MAX_DIAGRAM_CHARS,
+	MAX_SVG_SOURCE_CHARS,
+	START_MS,
+	svgImage,
+} from "../src/panel/diagram.ts";
 
 /** A worker the test answers by hand. */
 class FakeWorker extends EventTarget {
@@ -185,4 +192,103 @@ it("keeps at most 100 pictures, freeing the oldest", async () => {
 	await Promise.resolve();
 	expect(revoke.mock.calls).toEqual([[urls[0]]]);
 	expect(await diagrams.url("D100", light)).toBe(urls[100]);
+});
+
+it("shows SVG text as a picture once it decodes, with no worker, and remembers one that does not", async () => {
+	const revoke = vi.spyOn(URL, "revokeObjectURL");
+	const decoded: string[] = [];
+	const diagrams = new Diagrams(
+		() => {
+			throw new Error("no worker for SVG");
+		},
+		undefined,
+		async (url) => {
+			decoded.push(url);
+			return (await svgOf(url)).includes("<rect");
+		},
+	);
+	const icon = '<svg viewBox="0 0 2 2"><rect width="1" height="1"/></svg>';
+	const url = await diagrams.svgUrl(icon);
+	expect(url).toMatch(/^blob:/);
+	expect(resolveObjectURL(url!)!.type).toBe("image/svg+xml");
+	expect(await svgOf(url)).toBe(
+		'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 2 2"><rect width="1" height="1"/></svg>',
+	);
+	expect(await diagrams.svgUrl(icon)).toBe(url);
+
+	expect(await diagrams.svgUrl("<svg><nope/></svg>")).toBeNull();
+	expect(revoke).toHaveBeenCalledWith(decoded[1]);
+	expect(await diagrams.svgUrl("<svg><nope/></svg>")).toBeNull();
+	expect(decoded).toHaveLength(2);
+
+	expect(await diagrams.svgUrl(`<svg><rect/>${" ".repeat(MAX_SVG_SOURCE_CHARS)}</svg>`)).toBeNull();
+	expect(decoded).toHaveLength(2);
+});
+
+it("frees an SVG picture that decodes after the panel showed another chat", async () => {
+	const revoke = vi.spyOn(URL, "revokeObjectURL");
+	const decoding = Promise.withResolvers<boolean>();
+	const diagrams = new Diagrams(
+		() => new FakeWorker() as unknown as Worker,
+		undefined,
+		() => decoding.promise,
+	);
+	const pending = diagrams.svgUrl("<svg/>");
+	await settle();
+	diagrams.drop();
+	decoding.resolve(true);
+	expect(await pending).toBeNull();
+	expect(revoke).toHaveBeenCalledTimes(1);
+});
+
+it("adds the SVG namespace, and XLink's when used, to the first svg element only when missing", () => {
+	expect(svgImage("<svg><g/></svg>")).toBe('<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>');
+	expect(svgImage('<?xml version="1.0"?>\n<svg\n  width="2">')).toBe(
+		'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"\n  width="2">',
+	);
+	const declared = '<svg xmlns="http://www.w3.org/2000/svg"><svg/></svg>';
+	expect(svgImage(declared)).toBe(declared);
+	expect(svgImage('<svg><use xlink:href="#a"/></svg>')).toBe(
+		'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#a"/></svg>',
+	);
+	const both =
+		'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#a"/></svg>';
+	expect(svgImage(both)).toBe(both);
+	expect(svgImage("<svgx/>")).toBe("<svgx/>");
+});
+
+it("sizes an SVG that has only a viewBox, 400 pixels on its long side", () => {
+	const ns = 'xmlns="http://www.w3.org/2000/svg"';
+	expect(svgImage(`<svg ${ns} viewBox="0 0 10 5">`)).toBe(`<svg width="400" height="200" ${ns} viewBox="0 0 10 5">`);
+	expect(svgImage(`<svg ${ns} viewBox='-1,-1 2.5e1 100'>`)).toBe(
+		`<svg width="100" height="400" ${ns} viewBox='-1,-1 2.5e1 100'>`,
+	);
+	expect(svgImage(`<svg ${ns} viewBox="0 0 1000 1">`)).toBe(`<svg width="400" height="1" ${ns} viewBox="0 0 1000 1">`);
+	expect(svgImage(`<svg ${ns} viewBox="0 0 1e307 1e307">`)).toBe(
+		`<svg width="400" height="400" ${ns} viewBox="0 0 1e307 1e307">`,
+	);
+	for (const kept of [
+		`<svg ${ns} width="5" viewBox="0 0 10 5">`,
+		`<svg ${ns} viewBox="0 0 0 5">`,
+		`<svg ${ns} viewBox="0 0 1e999 5">`,
+		`<svg ${ns}>`,
+	])
+		expect(svgImage(kept)).toBe(kept);
+});
+
+it("changes only the root svg element, read by its quoted attributes", () => {
+	const ns = 'xmlns="http://www.w3.org/2000/svg"';
+	// A comment before the root that mentions <svg>.
+	expect(svgImage("<!-- an <svg> icon -->\n<svg><g/></svg>")).toBe(`<!-- an <svg> icon -->\n<svg ${ns}><g/></svg>`);
+	// A > inside a quoted value, before the namespace: already right.
+	const quoted = `<svg data-x="a>b" ${ns}><g/></svg>`;
+	expect(svgImage(quoted)).toBe(quoted);
+	// A name inside a quoted value is not that attribute.
+	expect(svgImage(`<svg ${ns} aria-label="width=3 xmlns:xlink" viewBox="0 0 1 1"><use xlink:href="#a"/></svg>`)).toBe(
+		`<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="400" ${ns} aria-label="width=3 xmlns:xlink" viewBox="0 0 1 1"><use xlink:href="#a"/></svg>`,
+	);
+	expect(svgImage("<svg/>")).toBe(`<svg ${ns}/>`);
+	// Not an svg root, or not attributes XML allows: unchanged.
+	for (const kept of ["<g/><svg/>", "text <svg/>", "<svg width=3><g/></svg>", "<svgx/>"])
+		expect(svgImage(kept)).toBe(kept);
 });
