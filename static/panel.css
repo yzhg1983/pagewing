@@ -2547,6 +2547,11 @@ footer {
 	height: auto;
 }
 
+/* An SVG picture (design 6.52) is on white in both themes: its colors usually assume a white page. */
+.diagram.svg .diagram-open {
+	background: #fff;
+}
+
 .attachment > .thumb img {
 	width: 18px;
 	height: 18px;

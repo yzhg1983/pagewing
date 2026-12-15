@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { isImage } from "../src/panel/attach.ts";
 import {
 	attached,
 	checkAttachments,
@@ -83,4 +84,11 @@ it("an input's content is its text, then one block per attachment; its data name
 		storedAttachments({ attachments: infos }, [{ type: "text", text: "a" }, { type: "text", text: "b" }, ...blocks]),
 	).toBeUndefined();
 	expect(storedAttachments({ attachments: [{ kind: "file" }] }, [blocks[0]!])).toBeUndefined();
+});
+
+it("attaches an SVG file as its text, other image types as images (design 6.52)", () => {
+	expect(isImage(new File(["<svg/>"], "icon.svg", { type: "image/svg+xml" }))).toBe(false);
+	expect(isImage(new File([""], "photo.png", { type: "image/png" }))).toBe(true);
+	expect(isImage(new File([""], "notes.txt", { type: "text/plain" }))).toBe(false);
+	expect(textOf("icon.svg", new TextEncoder().encode("<svg/>"))).toEqual({ text: "<svg/>" });
 });

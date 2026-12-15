@@ -1787,11 +1787,14 @@ function addCodeCopy(body: HTMLElement): void {
 
 // Diagrams (design 6.32): a closed ```mermaid fence shows as code until its picture is ready, then as the picture, with
 // the code folded under "Source". A cached picture replaces the code before the next paint, so a streaming answer, which
-// is drawn again on every update, does not flicker.
+// is drawn again on every update, does not flicker. A closed ```svg fence (6.52) shows the same way, the same in both
+// themes.
 
 const diagrams = new Diagrams(() => new Worker("diagram-worker.js", { type: "module" }));
-/** The source each diagram picture shows, to draw it again in the other theme. */
-const diagramSources = new WeakMap<HTMLImageElement, string>();
+/** A picture's URL in the panel's colors. */
+type Draw = (colors: DiagramColors) => Promise<string | null>;
+/** How each picture is drawn, to draw it again in the other theme. */
+const diagramDraws = new WeakMap<HTMLImageElement, Draw>();
 
 /** The panel's theme colors, as the pictures' colors. */
 function diagramColors(): DiagramColors {
@@ -1811,44 +1814,46 @@ function diagramColors(): DiagramColors {
 
 function addDiagrams(body: HTMLElement): void {
 	const colors = diagramColors();
-	for (const pre of [...body.querySelectorAll("pre.mermaid")].slice(0, MAX_DIAGRAMS)) {
+	for (const pre of [...body.querySelectorAll("pre.mermaid, pre.svg")].slice(0, MAX_DIAGRAMS)) {
 		const source = pre.textContent ?? "";
-		void diagrams.url(source, colors).then((url) => {
+		const svg = pre.classList.contains("svg");
+		const draw: Draw = svg ? () => diagrams.svgUrl(source) : (colors) => diagrams.url(source, colors);
+		void draw(colors).then((url) => {
 			if (url === null || !pre.isConnected) return;
 			// The code with its Copy button, if it has one.
-			showDiagram(pre.parentElement?.classList.contains("code") ? pre.parentElement : pre, source, url);
+			showDiagram(pre.parentElement?.classList.contains("code") ? pre.parentElement : pre, draw, url, svg);
 		});
 	}
 }
 
 /** Puts the picture in place of `code`, and `code` under its "Source". */
-function showDiagram(code: Element, source: string, url: string): void {
+function showDiagram(code: Element, draw: Draw, url: string, svg: boolean): void {
 	const image = node("img", "");
 	image.src = url;
 	image.alt = t("diagram");
-	diagramSources.set(image, source);
+	diagramDraws.set(image, draw);
 	const open = node("button", "diagram-open", image);
 	open.type = "button";
 	open.title = t("showFullSize");
 	// Asked again, not `image.src`: the cache may have let the picture go and revoked its URL; then it is drawn again.
 	open.addEventListener("click", () => {
-		void diagrams.url(source, diagramColors()).then((fresh) => {
+		void draw(diagramColors()).then((fresh) => {
 			if (fresh !== null) image.src = fresh;
 			showViewer(fresh ?? image.src, t("diagram"));
 		});
 	});
 	const details = node("details", "diagram-source", node("summary", "", t("diagramSource")));
-	code.replaceWith(node("div", "diagram", open, details));
+	code.replaceWith(node("div", svg ? "diagram svg" : "diagram", open, details));
 	details.append(code);
 }
 
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
 	const colors = diagramColors();
 	for (const image of document.querySelectorAll<HTMLImageElement>(".diagram img")) {
-		const source = diagramSources.get(image);
-		if (source !== undefined)
-			void diagrams.url(source, colors).then((url) => {
-				if (url !== null) image.src = url;
+		const draw = diagramDraws.get(image);
+		if (draw !== undefined)
+			void draw(colors).then((url) => {
+				if (url !== null && url !== image.src) image.src = url;
 			});
 	}
 });

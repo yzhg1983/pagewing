@@ -123,7 +123,7 @@ to 10 of them, and can be only images or files with no text.
   refused: convert them first. The chip shows the size that is sent.
 - **Text files** are sent as text: code, CSV, Markdown, JSON, logs, and other UTF-8 files, up to 100,000 characters
   each and 200,000 in all. PDF, Word, Excel, and other documents are refused: copy their text, or save them as CSV or
-  plain text.
+  plain text. An SVG file is sent as its text, so the model can read and change it.
 - A paste with text in it pastes the text, also when it has an image of it too: copy an image alone to attach it.
 - Images need a model that can see them; pi says so before sending. pi keeps a chat to about 20 images per request,
   screenshots included, and refuses more. If you switch a chat to a model that cannot see images, its earlier images are sent as a note
@@ -182,8 +182,9 @@ did on pages.
 Copy puts an answer's Markdown on the clipboard; the icon after it shows the answer's usage. A ` ```mermaid ` block
 shows as a picture once it is complete: any diagram type built into Mermaid, such as flowcharts, sequence, state,
 class, ER, gantt, pie, and mindmap diagrams. Click it for full size; "Source" shows its code. Other diagram types (such
-as zenuml), and diagrams too large or slow to draw, stay code. Pictures
-are drawn on your machine and load nothing from the network.
+as zenuml), and diagrams too large or slow to draw, stay code. A ` ```svg ` block (or ` ```xml ` that is an SVG) shows
+as a picture the same way, on white; its scripts do not run, and SVG that is not valid stays code. Pictures are drawn on
+your machine and load nothing from the network.
 
 ## OpenAI web search
 

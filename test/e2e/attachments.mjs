@@ -313,6 +313,19 @@ try {
 			refused.includes("bad.txt is not an image or a text file"),
 	);
 
+	// An SVG file is its source, as text (design 6.52); removed again so the counts below hold.
+	await panel.evaluate(() => {
+		const { text, give } = globalThis.__make;
+		give("pick", [text("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg"/>', "image/svg+xml")]);
+	});
+	await settled();
+	check(
+		"an SVG file attaches as its text",
+		(await chips.count()) === 2 && (await chips.nth(1).textContent()).includes("icon.svg · 41 characters"),
+	);
+	await panel.evaluate(() => [...document.querySelectorAll("#attachments .remove-attachment")].at(-1).click());
+	await poll(async () => (await chips.count()) === 1, "SVG file removed");
+
 	// Images, by a drop on the transcript: Send waits until they are ready.
 	const before = await urls();
 	const took = await panel.evaluate(async () => {

@@ -8,6 +8,8 @@
 //
 // A fenced block whose info string is `mermaid` and whose closing fence has arrived is marked as a diagram (`mermaid`
 // on its `pre`, class "mermaid" in the DOM); the panel draws it as a picture (diagram.ts). It stays code until then.
+// So is SVG (design 6.52): a closed block whose info string is `svg`, or `xml` with an `<svg` element first (`svg`,
+// class "svg").
 
 export type MdTag =
 	| "p"
@@ -38,8 +40,10 @@ export type MdTag =
 
 export type MdNode =
 	| { type: "text"; text: string }
-	| { type: "element"; tag: MdTag; children: MdNode[]; href?: string; start?: number; mermaid?: true };
+	| { type: "element"; tag: MdTag; children: MdNode[]; href?: string; start?: number; mermaid?: true; svg?: true };
 
+/** XML whose first element is `<svg`, after any declaration, doctype, and comments. */
+const SVG_FIRST = /^(?:\s|<\?xml\b[^>]*\?>|<!DOCTYPE\b[^>]*>|<!--(?:(?!-->)[\s\S]){0,10000}-->)*<svg[\s>]/i;
 /** Nesting levels of blocks, and of inlines within a block. */
 const MAX_DEPTH = 16;
 /** Longer lines stay text: the inline patterns cost up to about 1000 steps per character. */
@@ -49,7 +53,7 @@ const text = (value: string): MdNode => ({ type: "text", text: value });
 const el = (
 	tag: MdTag,
 	children: MdNode[] = [],
-	extra: { href?: string; start?: number; mermaid?: true } = {},
+	extra: { href?: string; start?: number; mermaid?: true; svg?: true } = {},
 ): MdNode => ({
 	type: "element",
 	tag,
@@ -112,8 +116,11 @@ function blocks(lines: string[], depth: number): MdNode[] {
 			while (i < lines.length && !close.test(lines[i]!)) body.push(lines[i++]!);
 			const closed = i < lines.length;
 			i += 1;
-			const mermaid = closed && /^mermaid$/i.test(line.slice(fence[0].length).trim().split(/\s/)[0]!);
-			out.push(el("pre", [el("code", [text(body.join("\n"))])], mermaid ? { mermaid } : {}));
+			const info = line.slice(fence[0].length).trim().split(/\s/)[0]!;
+			const code = body.join("\n");
+			const mermaid = closed && /^mermaid$/i.test(info);
+			const svg = closed && (/^svg$/i.test(info) || (/^xml$/i.test(info) && SVG_FIRST.test(code)));
+			out.push(el("pre", [el("code", [text(code)])], mermaid ? { mermaid } : svg ? { svg } : {}));
 			continue;
 		}
 		const heading = HEADING.exec(line);
@@ -328,6 +335,7 @@ export function renderMarkdown(nodes: MdNode[], doc: Document): DocumentFragment
 		}
 		if (node.tag === "ol" && node.start !== undefined) element.setAttribute("start", String(node.start));
 		if (node.mermaid) element.setAttribute("class", "mermaid");
+		if (node.svg) element.setAttribute("class", "svg");
 		// Each block takes its direction from its own text, so a Hebrew or Arabic paragraph reads right to left.
 		if (TEXT_BLOCKS.has(node.tag)) element.setAttribute("dir", "auto");
 		for (const child of node.children) element.append(build(child));

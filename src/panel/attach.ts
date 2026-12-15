@@ -15,9 +15,12 @@ import { t } from "../shared/i18n.ts";
 import { base64, ENCODINGS, fitSize, MAX_IMAGE_CHARS } from "../shared/images.ts";
 import type { MessageAttachment } from "../shared/protocol.ts";
 
-/** Whether `file` is attached as an image: by its type, which Chrome sets from its extension. */
+/**
+ * Whether `file` is attached as an image: by its type, which Chrome sets from its extension. An SVG file is attached as
+ * text, its source (design 6.52).
+ */
 export function isImage(file: File): boolean {
-	return file.type.startsWith("image/");
+	return file.type.startsWith("image/") && file.type !== "image/svg+xml";
 }
 
 /** `file` as an attachment; rejects with the reason, in the interface language, naming the file. */
