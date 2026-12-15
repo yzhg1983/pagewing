@@ -208,9 +208,11 @@ export function svgImage(source: string): string {
 		.split(/[\s,]+/)
 		.map(Number);
 	const [width, height] = box.length === 4 ? [box[2]!, box[3]!] : [0, 0];
-	if (!attributes.has("width") && !attributes.has("height") && width > 0 && height > 0) {
-		const scale = SVG_VIEWBOX_SIDE / Math.max(width, height);
-		added += ` width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`;
+	const sized = width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height);
+	if (!attributes.has("width") && !attributes.has("height") && sized) {
+		// At least a pixel: a thin viewBox would round its short side to nothing.
+		const side = (length: number) => Math.max(1, Math.round((length * SVG_VIEWBOX_SIDE) / Math.max(width, height)));
+		added += ` width="${side(width)}" height="${side(height)}"`;
 	}
 	return `${source.slice(0, name)}${added}${source.slice(name)}`;
 }

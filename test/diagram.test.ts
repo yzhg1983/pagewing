@@ -263,7 +263,13 @@ it("sizes an SVG that has only a viewBox, 400 pixels on its long side", () => {
 	expect(svgImage(`<svg ${ns} viewBox='-1,-1 2.5e1 100'>`)).toBe(
 		`<svg width="100" height="400" ${ns} viewBox='-1,-1 2.5e1 100'>`,
 	);
-	for (const kept of [`<svg ${ns} width="5" viewBox="0 0 10 5">`, `<svg ${ns} viewBox="0 0 0 5">`, `<svg ${ns}>`])
+	expect(svgImage(`<svg ${ns} viewBox="0 0 1000 1">`)).toBe(`<svg width="400" height="1" ${ns} viewBox="0 0 1000 1">`);
+	for (const kept of [
+		`<svg ${ns} width="5" viewBox="0 0 10 5">`,
+		`<svg ${ns} viewBox="0 0 0 5">`,
+		`<svg ${ns} viewBox="0 0 1e999 5">`,
+		`<svg ${ns}>`,
+	])
 		expect(svgImage(kept)).toBe(kept);
 });
 
