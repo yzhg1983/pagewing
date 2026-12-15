@@ -172,28 +172,47 @@ export class Diagrams {
 /** The long side, in CSS pixels, of an SVG picture sized only by its `viewBox`. */
 const SVG_VIEWBOX_SIDE = 400;
 
+/** What may come before the root element: white space, an XML declaration, a doctype, and comments. */
+const PROLOG = /(?:\s+|<\?xml\b[^>]*\?>|<!DOCTYPE\b[^>]*>|<!--(?:(?!-->)[\s\S]){0,10000}-->)*/y;
+/** One attribute of a start tag; its value is quoted, as XML requires. */
+const ATTRIBUTE = /\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+
 /**
- * `source` ready to show as an image, by changes to its first `<svg` element: the SVG namespace if it has none, which
+ * `source` ready to show as an image, by changes to its root `<svg` element: the SVG namespace if it has none, which
  * Chrome needs to draw it, and the XLink one if `xlink:` is used undeclared, which is otherwise not well-formed XML.
  * Without a width or height, it gets both from its `viewBox`, SVG_VIEWBOX_SIDE on the long side: an image with none
- * has no size of its own and would shrink to nothing in its card.
+ * has no size of its own and would shrink to nothing in its card. Unchanged when the root is not an `<svg` start tag
+ * of quoted attributes; it then shows only if it decodes as it is.
  */
 export function svgImage(source: string): string {
-	return source.replace(/<svg(?=[\s/>])([^>]*)>/i, (tag: string, attributes: string) => {
-		let added = "";
-		if (!/\sxmlns\s*=/.test(attributes)) added += ' xmlns="http://www.w3.org/2000/svg"';
-		if (source.includes("xlink:") && !/\sxmlns:xlink\s*=/.test(attributes))
-			added += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
-		const box = /\sviewBox\s*=\s*["']\s*[-+.\deE]+[\s,]+[-+.\deE]+[\s,]+([-+.\deE]+)[\s,]+([-+.\deE]+)\s*["']/.exec(
-			attributes,
-		);
-		const [width, height] = box === null ? [0, 0] : [Number(box[1]), Number(box[2])];
-		if (!/\s(?:width|height)\s*=/.test(attributes) && width > 0 && height > 0) {
-			const scale = SVG_VIEWBOX_SIDE / Math.max(width, height);
-			added += ` width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`;
-		}
-		return added === "" ? tag : `<svg${added}${attributes}>`;
-	});
+	PROLOG.lastIndex = 0;
+	PROLOG.exec(source);
+	const name = PROLOG.lastIndex + "<svg".length;
+	if (!/^<svg[\s/>]/i.test(source.slice(PROLOG.lastIndex, name + 1))) return source;
+	const attributes = new Map<string, string>();
+	let end = name;
+	for (;;) {
+		ATTRIBUTE.lastIndex = end;
+		const found = ATTRIBUTE.exec(source);
+		if (found === null) break;
+		attributes.set(found[1]!, found[2] ?? found[3]!);
+		end = ATTRIBUTE.lastIndex;
+	}
+	if (!/^\s*\/?>/.test(source.slice(end, end + 1000))) return source;
+	let added = "";
+	if (!attributes.has("xmlns")) added += ' xmlns="http://www.w3.org/2000/svg"';
+	if (source.includes("xlink:") && !attributes.has("xmlns:xlink"))
+		added += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+	const box = (attributes.get("viewBox") ?? "")
+		.trim()
+		.split(/[\s,]+/)
+		.map(Number);
+	const [width, height] = box.length === 4 ? [box[2]!, box[3]!] : [0, 0];
+	if (!attributes.has("width") && !attributes.has("height") && width > 0 && height > 0) {
+		const scale = SVG_VIEWBOX_SIDE / Math.max(width, height);
+		added += ` width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`;
+	}
+	return `${source.slice(0, name)}${added}${source.slice(name)}`;
 }
 
 /** Whether `url` decodes as an image of some size. */

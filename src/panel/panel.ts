@@ -1836,10 +1836,12 @@ function showDiagram(code: Element, draw: Draw, url: string, svg: boolean): void
 	open.type = "button";
 	open.title = t("showFullSize");
 	// Asked again, not `image.src`: the cache may have let the picture go and revoked its URL; then it is drawn again.
+	// None comes once the panel shows another chat, or when it can no longer be drawn: then nothing opens.
 	open.addEventListener("click", () => {
 		void draw(diagramColors()).then((fresh) => {
-			if (fresh !== null) image.src = fresh;
-			showViewer(fresh ?? image.src, t("diagram"));
+			if (fresh === null || !open.isConnected) return;
+			image.src = fresh;
+			showViewer(fresh, t("diagram"));
 		});
 	});
 	const details = node("details", "diagram-source", node("summary", "", t("diagramSource")));

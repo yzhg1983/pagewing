@@ -43,7 +43,7 @@ export type MdNode =
 	| { type: "element"; tag: MdTag; children: MdNode[]; href?: string; start?: number; mermaid?: true; svg?: true };
 
 /** XML whose first element is `<svg`, after any declaration, doctype, and comments. */
-const SVG_FIRST = /^(?:\s|<\?xml\b[^>]*\?>|<!DOCTYPE\b[^>]*>|<!--(?:(?!-->)[\s\S]){0,10000}-->)*<svg[\s>]/i;
+const SVG_FIRST = /^(?:\s|<\?xml\b[^>]*\?>|<!DOCTYPE\b[^>]*>|<!--(?:(?!-->)[\s\S]){0,10000}-->)*<svg[\s/>]/i;
 /** Nesting levels of blocks, and of inlines within a block. */
 const MAX_DEPTH = 16;
 /** Longer lines stay text: the inline patterns cost up to about 1000 steps per character. */

@@ -112,6 +112,7 @@ it("marks closed svg fences, and xml fences that start with an svg element, as S
 	expect(md("~~~ SVG icon\n<svg/>\n~~~")).toBe('<pre class="svg"><code>&lt;svg/></code></pre>');
 	const prolog = '<?xml version="1.0"?>\n<!DOCTYPE svg>\n<!-- an <svg> icon -->\n<svg>\n</svg>';
 	expect(md(`\`\`\`xml\n${prolog}\n\`\`\``)).toMatch(/^<pre class="svg">/);
+	expect(md("```xml\n<svg/>\n```")).toBe('<pre class="svg"><code>&lt;svg/></code></pre>');
 	// Other XML, a fence still streaming, and other info strings stay code.
 	expect(md("```xml\n<note><svg/></note>\n```\n\n```xml\n<svgx/>\n```\n\n```svg\n<svg>")).toBe(
 		"<pre><code>&lt;note>&lt;svg/>&lt;/note></code></pre><pre><code>&lt;svgx/></code></pre><pre><code>&lt;svg></code></pre>",

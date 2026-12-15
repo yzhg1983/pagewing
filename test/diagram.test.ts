@@ -266,3 +266,20 @@ it("sizes an SVG that has only a viewBox, 400 pixels on its long side", () => {
 	for (const kept of [`<svg ${ns} width="5" viewBox="0 0 10 5">`, `<svg ${ns} viewBox="0 0 0 5">`, `<svg ${ns}>`])
 		expect(svgImage(kept)).toBe(kept);
 });
+
+it("changes only the root svg element, read by its quoted attributes", () => {
+	const ns = 'xmlns="http://www.w3.org/2000/svg"';
+	// A comment before the root that mentions <svg>.
+	expect(svgImage("<!-- an <svg> icon -->\n<svg><g/></svg>")).toBe(`<!-- an <svg> icon -->\n<svg ${ns}><g/></svg>`);
+	// A > inside a quoted value, before the namespace: already right.
+	const quoted = `<svg data-x="a>b" ${ns}><g/></svg>`;
+	expect(svgImage(quoted)).toBe(quoted);
+	// A name inside a quoted value is not that attribute.
+	expect(svgImage(`<svg ${ns} aria-label="width=3 xmlns:xlink" viewBox="0 0 1 1"><use xlink:href="#a"/></svg>`)).toBe(
+		`<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="400" ${ns} aria-label="width=3 xmlns:xlink" viewBox="0 0 1 1"><use xlink:href="#a"/></svg>`,
+	);
+	expect(svgImage("<svg/>")).toBe(`<svg ${ns}/>`);
+	// Not an svg root, or not attributes XML allows: unchanged.
+	for (const kept of ["<g/><svg/>", "text <svg/>", "<svg width=3><g/></svg>", "<svgx/>"])
+		expect(svgImage(kept)).toBe(kept);
+});
