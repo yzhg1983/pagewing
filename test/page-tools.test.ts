@@ -2072,7 +2072,7 @@ it("the tools and the instructions name run_script only while it is not Off", as
 	}
 });
 
-it("the instructions ask for diagrams as Mermaid, which the panel draws, also with every tool Off (design 6.32)", async () => {
+it("the instructions say the panel draws Mermaid and SVG blocks, also with every tool Off (design 6.32, 6.52)", async () => {
 	const off: PageToolSettings = {
 		tools: { read: "off", observe: "off", act: "off", script: "off", screenshot: "off", diagnostics: "off" },
 		callsPerAnswer: 50,
@@ -2089,8 +2089,12 @@ it("the instructions ask for diagrams as Mermaid, which the panel draws, also wi
 		await tab.send(withPage("r1", "Explain this with a diagram", attach(1, tabs.get(1)!)));
 		await idle();
 		const told = JSON.stringify(systems.map((message) => [message.content, message.sections]));
-		expect(told).toContain("use a fenced ```mermaid block rather than character art, unless the user asks for");
-		expect(told).toContain("The panel draws supported diagrams");
+		expect(told).toContain(
+			"For diagrams or illustrations, use a fenced ```mermaid or ```svg block rather than character art, unless the",
+		);
+		expect(told).toContain("The panel shows supported blocks as pictures.");
+		expect(told).toContain("built into Mermaid 12.1.0, such as flowcharts");
+		expect(told).toContain("In the pictures, scripts and links do not work, and external resources are not loaded.");
 	}
 });
 
