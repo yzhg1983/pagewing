@@ -211,7 +211,7 @@ export function svgImage(source: string): string {
 	const sized = width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height);
 	if (!attributes.has("width") && !attributes.has("height") && sized) {
 		// At least a pixel: a thin viewBox would round its short side to nothing.
-		const side = (length: number) => Math.max(1, Math.round((length * SVG_VIEWBOX_SIDE) / Math.max(width, height)));
+		const side = (length: number) => Math.max(1, Math.round((length / Math.max(width, height)) * SVG_VIEWBOX_SIDE));
 		added += ` width="${side(width)}" height="${side(height)}"`;
 	}
 	return `${source.slice(0, name)}${added}${source.slice(name)}`;
