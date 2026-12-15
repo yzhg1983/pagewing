@@ -47,7 +47,7 @@ import { advancedSection } from "./advanced.ts";
 import { prepare } from "./attach.ts";
 import { type Connection, pageTab, WorkerClient } from "./client.ts";
 import { attachedPage as choosePage } from "./compose.ts";
-import { type DiagramColors, Diagrams, MAX_DIAGRAMS } from "./diagram.ts";
+import { type DiagramColors, Diagrams, MAX_DIAGRAMS, MAX_SVGS } from "./diagram.ts";
 import { copyButton, element, icon, node, showResult, syncChildren } from "./dom.ts";
 import {
 	answerError,
@@ -1814,7 +1814,11 @@ function diagramColors(): DiagramColors {
 
 function addDiagrams(body: HTMLElement): void {
 	const colors = diagramColors();
-	for (const pre of [...body.querySelectorAll("pre.mermaid, pre.svg")].slice(0, MAX_DIAGRAMS)) {
+	const pictures = [
+		...[...body.querySelectorAll("pre.mermaid")].slice(0, MAX_DIAGRAMS),
+		...[...body.querySelectorAll("pre.svg")].slice(0, MAX_SVGS),
+	];
+	for (const pre of pictures) {
 		const source = pre.textContent ?? "";
 		const svg = pre.classList.contains("svg");
 		const draw: Draw = svg ? () => diagrams.svgUrl(source) : (colors) => diagrams.url(source, colors);

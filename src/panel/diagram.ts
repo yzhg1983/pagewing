@@ -9,12 +9,16 @@
 // panel redraws a streaming answer on every update.
 //
 // SVG in answers (design 6.52) takes the same path without the worker: the source is the picture, shown as an image
-// once it decodes, at most MAX_SVG_SOURCE_CHARS of it.
+// once it decodes, at most MAX_SVG_SOURCE_CHARS of it, and MAX_SVGS per answer.
 
 export const MAX_DIAGRAM_CHARS = 10_000;
 export const MAX_SVG_SOURCE_CHARS = 200_000;
-/** Per answer; later fences stay code. */
-export const MAX_DIAGRAMS = 5;
+/**
+ * Mermaid fences per answer, and SVG ones apart; later fences stay code. A backstop against a runaway answer of many
+ * small pictures, whose cache (MAX_CACHED) both fit in; normal answers never reach it.
+ */
+export const MAX_DIAGRAMS = 50;
+export const MAX_SVGS = 50;
 export const RENDER_MS = 3000;
 export const START_MS = 15_000;
 /** Pictures kept; the oldest goes first. */

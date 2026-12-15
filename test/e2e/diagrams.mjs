@@ -54,6 +54,8 @@ const svgAnswer = [
 	'```xml\n<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>\n```',
 	"Broken:",
 	"```svg\n<svg><rect></svg>\n```",
+	"Past the cap (lowered for this test):",
+	'```svg\n<svg width="4" height="4"/>\n```',
 ].join("\n\n");
 const entry = join(dir, "entry.mjs");
 writeFileSync(
@@ -100,6 +102,19 @@ await build({
 	entryPoints: { panel: "src/panel/panel.ts", "diagram-worker": "src/panel/diagram-worker.ts" },
 	outdir: ext,
 	plugins: [
+		{
+			name: "test-only-picture-caps",
+			setup(builder) {
+				// Lower caps, so that the pictures past them are few: the sixth diagram, and the fourth SVG.
+				builder.onLoad({ filter: /\/panel\/diagram\.ts$/ }, ({ path }) => ({
+					contents: readFileSync(path, "utf8")
+						.replace("MAX_DIAGRAMS = 50;", "MAX_DIAGRAMS = 5;")
+						.replace("MAX_SVGS = 50;", "MAX_SVGS = 3;"),
+					loader: "ts",
+					resolveDir: join(repo, "src/panel"),
+				}));
+			},
+		},
 		{
 			name: "test-only-slow-diagram",
 			setup(builder) {
@@ -353,11 +368,11 @@ try {
 		.nth(1)
 		.evaluate((image) => ({ natural: image.naturalWidth, shown: image.getBoundingClientRect().width }));
 	check(
-		"an XML block that starts with an svg element shows too, sized from its viewBox, and a broken one stays code",
+		"an XML block that starts with an svg element shows too, sized from its viewBox; a broken one and one past the cap stay code",
 		(await svgBox.locator(".diagram.svg .diagram-source pre").nth(1).textContent()).startsWith("<?xml") &&
 			xml.natural === 400 &&
 			xml.shown > 300 &&
-			(await svgBox.locator(":scope > .md > .code pre.svg").count()) === 1,
+			(await svgBox.locator(":scope > .md > .code pre.svg").count()) === 2,
 		xml,
 	);
 	await svgBox.locator(".diagram.svg .diagram-open").first().click();
