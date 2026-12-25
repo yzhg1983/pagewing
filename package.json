@@ -48,7 +48,7 @@
 		"@vitest/coverage-v8": "5.1.2",
 		"esbuild": "0.28.2",
 		"happy-dom": "21.0.4",
-		"playwright-core": "1.66.0",
+		"playwright-core": "1.66.1",
 		"typescript": "7.0.2",
 		"vitest": "5.1.2"
 	}
