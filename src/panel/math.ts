@@ -267,8 +267,8 @@ export class Maths {
 	#queue: Job[] = [];
 	#current: { job: Job; timer?: ReturnType<typeof setTimeout> } | undefined;
 	#ids = 0;
-	/** Trees by mode and TeX; null for TeX that cannot be typeset. */
-	#trees = new Map<string, Promise<MathTree | null>>();
+	/** Trees by mode and TeX; null for TeX that cannot be typeset. `settled` once the tree came. */
+	#trees = new Map<string, { tree: Promise<MathTree | null>; settled: boolean }>();
 	#generation = 0;
 
 	constructor(start: () => Worker, limitMs = MATH_MS) {
@@ -280,17 +280,27 @@ export class Maths {
 	tree(tex: string, display: boolean): Promise<MathTree | null> {
 		if (tex.length > MAX_MATH_CHARS) return Promise.resolve(null);
 		const key = JSON.stringify([display, tex]);
-		let tree = this.#trees.get(key);
-		if (tree === undefined) {
-			const generation = this.#generation;
-			tree = new Promise<MathTree | null>((done) => {
+		const cached = this.#trees.get(key);
+		if (cached !== undefined) return cached.tree;
+		const generation = this.#generation;
+		const entry = {
+			tree: new Promise<MathTree | null>((done) => {
 				this.#queue.push({ request: { math: ++this.#ids, tex, display }, done });
 				this.#next();
-			}).then((made) => (generation === this.#generation ? made : null));
-			this.#trees.set(key, tree);
-			if (this.#trees.size > MAX_CACHED) this.#trees.delete(this.#trees.keys().next().value!);
+			}).then((made) => {
+				entry.settled = true;
+				return generation === this.#generation ? made : null;
+			}),
+			settled: false,
+		};
+		this.#trees.set(key, entry);
+		// Formulas settle in the order asked, so the oldest is settled if any is. One still pending stays, or a redraw
+		// would queue it again.
+		for (const [oldest, { settled }] of this.#trees) {
+			if (this.#trees.size <= MAX_CACHED || !settled) break;
+			this.#trees.delete(oldest);
 		}
-		return tree;
+		return entry.tree;
 	}
 
 	/** Forgets every tree, and drops queued formulas, when the panel shows another chat. */
@@ -340,8 +350,12 @@ export class Maths {
 		return worker;
 	}
 
-	/** The formula ran too long, or the worker did not start or broke: no math, and the next one starts a new worker. */
+	/**
+	 * The formula ran too long, or the worker broke: no math, and the next one starts a new worker. A worker that did not
+	 * start fails every formula waiting, so they do not each wait START_MS for another.
+	 */
 	#fail(): void {
+		if (!this.#ready) for (const job of this.#queue.splice(0)) job.done(null);
 		this.#worker?.terminate();
 		this.#worker = undefined;
 		this.#finish(null);

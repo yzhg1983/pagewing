@@ -230,6 +230,8 @@ it("marks inline math: \\(…\\), $$…$$ in display style, and $…$", () => {
 	expect(md("$$a$$ and $$b$$")).toBe(
 		'<p><code class="math" data-tex="\\displaystyle{a}">$$a$$</code> and <code class="math" data-tex="\\displaystyle{b}">$$b$$</code></p>',
 	);
+	expect(md("$$$x$$$ and $$$")).toBe("<p>$$$x$$$ and $$$</p>");
+	expect(md("\\(a \\\\) b\\)")).toBe('<p><code class="math" data-tex="a \\\\) b">\\(a \\\\) b\\)</code></p>');
 	expect(md("$2x$ and $x \\$ y$")).toBe(
 		'<p><code class="math" data-tex="2x">$2x$</code> and <code class="math" data-tex="x \\$ y">$x \\$ y$</code></p>',
 	);

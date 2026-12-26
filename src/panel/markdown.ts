@@ -298,9 +298,9 @@ const INLINE = new RegExp(
 	[
 		// Math (design 6.53), ahead of the escapes, of which `\(` is one. Inside, `\$` is a dollar sign, not an end. `$…$`
 		// by pandoc's rules, so prices stay text: a non-space after the opening `$`, and before the closing one, which no
-		// digit follows; and neither is part of a `$$`.
-		String.raw`(?<mathParen>\\\((?<parenTex>[\s\S]{1,1000}?)\\\))`,
-		String.raw`(?<mathDouble>\$\$(?<doubleTex>(?:[^$\\]|\\[\s\S]){1,1000}?)\$\$)`,
+		// digit follows; and neither is part of a `$$`, nor a `$$` of a longer run. `\\` before `)` is a TeX line break.
+		String.raw`(?<mathParen>\\\((?<parenTex>(?:[^\\]|\\[\s\S]){1,1000}?)\\\))`,
+		String.raw`(?<mathDouble>(?<!\$)\$\$(?<doubleTex>(?:[^$\\]|\\[\s\S]){1,1000}?)\$\$(?!\$))`,
 		String.raw`(?<mathSingle>(?<!\$)\$(?=[^\s$])(?<singleTex>(?:[^$\\]|\\[\s\S]){1,1000}?)(?<=\S)\$(?![\d$]))`,
 		String.raw`(?<escape>\\[!-/:-@[-\x60{-~])`,
 		String.raw`(?<code>(?<!\x60)(?=(?<ticks>\x60+))\k<ticks>(?<codeText>[\s\S]{0,1000}?[^\x60])\k<ticks>(?!\x60))`,

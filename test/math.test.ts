@@ -211,17 +211,41 @@ it("ends a formula that runs too long, and a worker that never starts; the next 
 	workers[1]!.answer(tree);
 	expect(await next).toEqual(tree);
 
+	// A worker that does not start fails every formula waiting, not one per START_MS.
 	const stuck = setup(1000, true);
 	const first = stuck.maths.tree("a", false);
 	const second = stuck.maths.tree("b", false);
 	await vi.advanceTimersByTimeAsync(START_MS);
 	expect(await first).toBeNull();
+	expect(await second).toBeNull();
+	expect(stuck.workers).toHaveLength(1);
 	expect(stuck.workers[0]!.terminated).toBe(true);
 	expect(stuck.workers[0]!.posted).toEqual([]);
-	// The next formula starts a new worker, which also does not start.
-	await vi.advanceTimersByTimeAsync(START_MS);
-	expect(await second).toBeNull();
-	expect(stuck.workers).toHaveLength(2);
+});
+
+it("keeps formulas still waiting in the cache, so a redraw does not queue them again", async () => {
+	const { maths, worker } = setup();
+	const pending = Array.from({ length: 401 }, (_, i) => maths.tree(`x_{${i}}`, false));
+	maths.tree("x_{0}", false);
+	await settle();
+	for (let i = 0; i < 401; i++) {
+		worker().answer(tree);
+		await settle();
+	}
+	expect(worker().posted).toHaveLength(401);
+	expect(await Promise.all(pending)).toEqual(Array(401).fill(tree));
+	// Settled, the oldest go first, down to the bound: x_{0} and x_{1} for "new".
+	maths.tree("new", false);
+	await settle();
+	worker().answer(tree);
+	maths.tree("x_{1}", false);
+	maths.tree("x_{3}", false);
+	await settle();
+	expect(
+		worker()
+			.posted.map((request) => request.tex)
+			.slice(401),
+	).toEqual(["new", "x_{1}"]);
 });
 
 it("ignores replies to other requests, from old workers, and before ready", async () => {
