@@ -146,7 +146,12 @@ it("fits the thinking setting to each model's levels, rounding down (design 6.35
 	expect(sent("openai", "gpt-5.2")).toMatchObject({ high: "high", xhigh: "xhigh", max: "xhigh" });
 	// Nothing lower than High: the next higher level, never Off.
 	expect(sent("deepseek", "deepseek-v4-pro")).toMatchObject({ low: "high", medium: "high", max: "max" });
-	expect(sent("openai", "gpt-5-pro")).toMatchObject({ low: "high", xhigh: "high", max: "high" });
+	// Only High, as gpt-5-pro had before pi-ai 1.12 dropped it from the catalog.
+	const onlyHigh = {
+		...model("openai", "gpt-5.2"),
+		thinkingLevelMap: { off: null, minimal: null, low: null, medium: null, high: "high" },
+	};
+	expect(sentThinking(onlyHigh)).toMatchObject({ low: "high", xhigh: "high", max: "high" });
 	// Thinking cannot be turned off: Off sends no level, so the provider's default applies.
 	expect(sent("anthropic", "claude-fable-5").off).toBe("default");
 	expect(sent("anthropic", "claude-haiku-5-5")).toMatchObject({ off: "off", xhigh: "xhigh", max: "max" });

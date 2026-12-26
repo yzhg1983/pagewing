@@ -4,7 +4,7 @@ import { getModelType } from "@earendil-works/pi-ai/models";
 import { type ModelsUpdated, PROVIDERS, type ProviderId } from "../shared/protocol.ts";
 
 /** The date of pi-ai's bundled catalog; `test/catalog.test.ts` checks it against pi-ai's own. */
-export const BUILTIN_MODELS_DATE = Date.parse("2026-12-11T22:05:30.887Z");
+export const BUILTIN_MODELS_DATE = Date.parse("2026-12-25T18:31:49.425Z");
 
 const STORAGE_KEY = "downloadedModels";
 const CATALOG_URL = "https://pi.dev/api/models/providers/";
