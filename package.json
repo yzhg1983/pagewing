@@ -22,6 +22,7 @@
 		"test": "vitest --run",
 		"coverage": "vitest --run --coverage",
 		"test:diagrams": "node test/e2e/diagrams.mjs",
+		"test:math": "node test/e2e/math.mjs",
 		"test:screenshots": "node test/e2e/screenshots.mjs",
 		"test:slash": "node test/e2e/slash.mjs",
 		"test:edit": "node test/e2e/edit.mjs",
@@ -40,7 +41,8 @@
 		"@earendil-works/pi-ai": "1.10.0",
 		"@earendil-works/pi-durable": "1.10.0",
 		"@earendil-works/pi-schema": "1.10.0",
-		"pele": "1.13.0"
+		"pele": "1.13.0",
+		"temml": "0.14.1"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.8",

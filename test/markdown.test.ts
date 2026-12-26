@@ -6,7 +6,7 @@ function html(nodes: MdNode[]): string {
 	return nodes
 		.map((node) => {
 			if (node.type === "text") return node.text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-			const attributes = `${node.href === undefined ? "" : ` href="${node.href}"`}${node.start === undefined ? "" : ` start="${node.start}"`}${node.mermaid ? ' class="mermaid"' : ""}${node.svg ? ' class="svg"' : ""}`;
+			const attributes = `${node.href === undefined ? "" : ` href="${node.href}"`}${node.start === undefined ? "" : ` start="${node.start}"`}${node.mermaid ? ' class="mermaid"' : ""}${node.svg ? ' class="svg"' : ""}${node.tex === undefined ? "" : ` class="math" data-tex="${node.tex}"`}`;
 			return node.tag === "br" || node.tag === "hr"
 				? `<${node.tag}>`
 				: `<${node.tag}${attributes}>${html(node.children)}</${node.tag}>`;
@@ -84,6 +84,11 @@ it("parses crafted answers in bounded time", () => {
 		"<http://a".repeat(n / 9),
 		`http://a${")".repeat(n)}`,
 		"**a ".repeat(100_000),
+		"$a ".repeat(n / 3),
+		"$$a ".repeat(n / 4),
+		"\\(a ".repeat(n / 3),
+		"\\$a$ ".repeat(n / 5),
+		`$$\n${"a\n".repeat(n / 2)}`,
 	];
 	const start = performance.now();
 	for (const source of crafted) parseMarkdown(source);
@@ -179,4 +184,66 @@ it("renders links with a new-tab target and no opener, and falls back to text", 
 		createTextNode: (text: string) => fakeNode("#text", text),
 	} as unknown as Document;
 	expect(renderAnswer("**x**", broken)).toMatchObject({ name: "#text", text: "**x**" });
+});
+
+it("marks display math: whole lines, standalone delimiters, and math fences (design 6.53)", () => {
+	expect(md("$$\nx^2 + y^2\n$$")).toBe('<pre class="math" data-tex="x^2 + y^2"><code>$$\nx^2 + y^2\n$$</code></pre>');
+	expect(md("\\[\n\\frac{a}{b}\n\\]")).toBe(
+		'<pre class="math" data-tex="\\frac{a}{b}"><code>\\[\n\\frac{a}{b}\n\\]</code></pre>',
+	);
+	expect(md("  $$E = mc^2$$  ")).toBe('<pre class="math" data-tex="E = mc^2"><code>  $$E = mc^2$$  </code></pre>');
+	expect(md("\\[x\\]")).toBe('<pre class="math" data-tex="x"><code>\\[x\\]</code></pre>');
+	expect(md("```math\na^2\n```")).toBe('<pre class="math" data-tex="a^2"><code>a^2</code></pre>');
+	// Not Markdown inside.
+	expect(md("$$\n- x\n> 0\n$$")).toBe('<pre class="math" data-tex="- x\n> 0"><code>$$\n- x\n> 0\n$$</code></pre>');
+	// It ends a paragraph, and works in a list item and a quote.
+	expect(md("Text\n$$\nx\n$$\nmore")).toBe(
+		'<p>Text</p><pre class="math" data-tex="x"><code>$$\nx\n$$</code></pre><p>more</p>',
+	);
+	expect(md("- a\n  $$\n  x\n  $$")).toBe(
+		'<ul><li>a<pre class="math" data-tex="x"><code>$$\nx\n$$</code></pre></li></ul>',
+	);
+	expect(md("> $$\n> x\n> $$")).toBe(
+		'<blockquote><pre class="math" data-tex="x"><code>$$\nx\n$$</code></pre></blockquote>',
+	);
+});
+
+it("leaves display math text without its closer, and LaTeX documents code", () => {
+	// While it streams.
+	expect(md("$$\nx^2")).toBe("<p>$$<br>x^2</p>");
+	expect(md("\\[\nx\n$$")).toBe("<p>[<br>x<br>$$</p>");
+	expect(md("$$\n\n$$")).toBe("<p>$$</p><p>$$</p>");
+	expect(md(`$$\n${"x\n".repeat(200)}$$`)).toContain("<p>$$<br>x");
+	expect(md("$$\nx\n```\ncode\n```\n$$")).toContain("<pre><code>code</code></pre>");
+	expect(md("```latex\n\\documentclass{article}\n```")).toBe("<pre><code>\\documentclass{article}</code></pre>");
+	expect(md("```math\nx")).toBe("<pre><code>x</code></pre>");
+});
+
+it("marks inline math: \\(…\\), $$…$$ in display style, and $…$", () => {
+	expect(md("so \\(x^2\\) is")).toBe('<p>so <code class="math" data-tex="x^2">\\(x^2\\)</code> is</p>');
+	expect(md("then $a_1 + b_1*c*$ holds")).toBe(
+		'<p>then <code class="math" data-tex="a_1 + b_1*c*">$a_1 + b_1*c*$</code> holds</p>',
+	);
+	expect(md("the identity $$e^{i\\pi}+1=0$$ shows")).toBe(
+		'<p>the identity <code class="math" data-tex="\\displaystyle{e^{i\\pi}+1=0}">$$e^{i\\pi}+1=0$$</code> shows</p>',
+	);
+	expect(md("$$a$$ and $$b$$")).toBe(
+		'<p><code class="math" data-tex="\\displaystyle{a}">$$a$$</code> and <code class="math" data-tex="\\displaystyle{b}">$$b$$</code></p>',
+	);
+	expect(md("$2x$ and $x \\$ y$")).toBe(
+		'<p><code class="math" data-tex="2x">$2x$</code> and <code class="math" data-tex="x \\$ y">$x \\$ y$</code></p>',
+	);
+	expect(md("| $a$ | b |\n|---|---|\n| 1 | 2 |")).toContain('<th><code class="math" data-tex="a">$a$</code></th>');
+});
+
+it("keeps prices, shell variables, and code as they are", () => {
+	expect(md("costs $5 and $10.")).toBe("<p>costs $5 and $10.</p>");
+	expect(md("$5-$10 a month")).toBe("<p>$5-$10 a month</p>");
+	expect(md("$HOME and $PATH")).toBe("<p>$HOME and $PATH</p>");
+	expect(md("\\$5 and \\$x\\$")).toBe("<p>$5 and $x$</p>");
+	expect(md("$ x $ and $x $")).toBe("<p>$ x $ and $x $</p>");
+	expect(md("`$x$` and `\\(y\\)`")).toBe("<p><code>$x$</code> and <code>\\(y\\)</code></p>");
+	expect(md("\\(\\) and $$ $$")).toBe("<p>() and $$ $$</p>");
+	// The rules reduce price collisions, not rule them out (design 6.53): hence the instruction asks for \( and \$.
+	expect(md("Pay $5; see f($x$).")).toBe('<p>Pay <code class="math" data-tex="5; see f(">$5; see f($</code>x$).</p>');
 });

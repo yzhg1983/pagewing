@@ -80,6 +80,7 @@ import {
 	verifyText,
 } from "./format.ts";
 import { renderAnswer, safeHref } from "./markdown.ts";
+import { MAX_ANSWER_NODES, MAX_MATHS, Maths, mathElement } from "./math.ts";
 import { promptsSection } from "./prompts.ts";
 import { expandCommand, matchingCommands, type SlashCommand, slashCommands } from "./slash.ts";
 
@@ -1122,6 +1123,7 @@ function renderTranscript(next: PanelState): void {
 		editor = undefined;
 		dropImages();
 		diagrams.drop();
+		maths.drop();
 		folds.clear();
 		chosen.clear();
 		groups.clear();
@@ -1224,6 +1226,7 @@ function entryNode(entry: ChatEntry): HTMLElement {
 		const body = node("div", "md", renderAnswer(entry.text, document));
 		addCodeCopy(body);
 		addDiagrams(body);
+		addMath(body);
 		answer.append(body);
 	}
 	if (entry.error) answer.append(reasonNode(entry.error));
@@ -1864,6 +1867,33 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
 	}
 });
 
+// Math (design 6.53): a formula shows as its source until its tree is ready, then as MathML. A cached tree replaces the
+// source before the next paint, so a streaming answer, which is drawn again on every update, does not flicker. MathML
+// draws in the text color, so a theme change needs nothing.
+
+const maths = new Maths(() => new Worker("math-worker.js", { type: "module" }));
+
+function addMath(body: HTMLElement): void {
+	let nodes = 0;
+	for (const source of [...body.querySelectorAll<HTMLElement>(".math[data-tex]")].slice(0, MAX_MATHS)) {
+		const display = source.tagName === "PRE";
+		void maths.tree(source.dataset.tex ?? "", display).then((tree) => {
+			if (tree === null || !source.isConnected) return;
+			const built = mathElement(tree, document);
+			if (built === null || nodes + built.nodes > MAX_ANSWER_NODES) return;
+			nodes += built.nodes;
+			if (!display) source.replaceWith(built.element);
+			else {
+				// Scrolls sideways when wider than the panel; focusable, so the keyboard can scroll it.
+				const box = node("div", "math-display", built.element);
+				box.tabIndex = 0;
+				// The source with its Copy button, if it has one.
+				(source.parentElement?.classList.contains("code") ? source.parentElement : source).replaceWith(box);
+			}
+		});
+	}
+}
+
 /** What the model thought before it answered, folded under "Thinking". */
 function thinkingNode(text: string): { box: HTMLDetailsElement; text: HTMLElement } {
 	const shown = node("div", "thinking-text", text);
@@ -1969,6 +1999,7 @@ function liveNode(next: PanelState): HTMLElement {
 		live.text = text;
 		live.body.replaceChildren(renderAnswer(text, document));
 		addDiagrams(live.body);
+		addMath(live.body);
 	}
 	return live.node;
 }
