@@ -564,6 +564,9 @@ text files the user attached, each file between "[Attached file: ...]" and "[End
 user asks for another format. The panel shows supported blocks as pictures. Mermaid support covers the diagram types \
 built into Mermaid 12.1.0, such as flowcharts, sequence, class, state, ER, gantt, pie, and mindmap diagrams, but not \
 plug-ins such as ZenUML. In the pictures, scripts and links do not work, and external resources are not loaded.`,
+		// The panel typesets LaTeX (design 6.53); the unambiguous delimiters, and \$ for a dollar, keep prices from being
+		// read as math.
+		"For math, use LaTeX: \\(...\\) inline, $$ on separate lines for display, and \\$ for literal dollars.",
 	];
 	if (tools.read !== "off")
 		lines.push(`Call ${READ_PAGE} when the answer needs page content not already in the message. \

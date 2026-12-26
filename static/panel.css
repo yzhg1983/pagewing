@@ -2578,6 +2578,195 @@ footer {
 	margin-top: 4px;
 }
 
+/* Math (design 6.53): MathML that Chrome draws, in the text color. Temml's rules for Chromium, adapted: its classes
+   that the panel keeps (math.ts CLASSES), without its fonts or the data: mask of \cancelto. */
+.md math {
+	font-family: "Cambria Math", "STIX Two Math", "Noto Sans Math", math;
+	font-style: normal;
+	font-weight: normal;
+	letter-spacing: normal;
+	text-indent: 0;
+	text-transform: none;
+	direction: ltr;
+}
+
+.md math * {
+	border-color: currentColor;
+}
+
+.md .math-display {
+	margin: 4px 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	/* The display formula's absolutely placed parts (\cancel, \phase) stay inside. */
+	position: relative;
+}
+
+.md .math-display > math {
+	padding: 2px 0;
+}
+
+.md math .tml-sml-pad {
+	padding-left: 0.05em;
+}
+
+.md math .tml-med-pad {
+	padding-left: 0.1em;
+}
+
+.md math .tml-lrg-pad {
+	padding-left: 0.15em;
+}
+
+.md math .chr-sml {
+	transform: translate(0.07em, 0);
+}
+
+.md math .chr-med {
+	transform: translate(0.14em, 0);
+}
+
+.md math .chr-lrg {
+	transform: translate(0.21em, 0);
+}
+
+.md math menclose,
+.md math .menclose {
+	display: inline-block;
+	position: relative;
+	padding: 0.5ex 0;
+	text-align: left;
+}
+
+.md math .tml-overline {
+	padding: 0.1em 0 0;
+	border-top: 0.065em solid;
+}
+
+.md math .tml-underline {
+	padding: 0 0 0.1em;
+	border-bottom: 0.065em solid;
+}
+
+.md math .tml-cancel {
+	display: inline-block;
+	position: absolute;
+	left: 0.5px;
+	bottom: 0;
+	width: 100%;
+	height: 100%;
+	background-color: currentColor;
+}
+
+.md math .upstrike {
+	clip-path: polygon(0.05em 100%, 0 calc(100% - 0.05em), calc(100% - 0.05em) 0, 100% 0.05em);
+}
+
+.md math .downstrike {
+	clip-path: polygon(0 0.05em, 0.05em 0, 100% calc(100% - 0.05em), calc(100% - 0.05em) 100%);
+}
+
+.md math .sout {
+	clip-path: polygon(
+		0 calc(55% + 0.0333em),
+		0 calc(55% - 0.0333em),
+		100% calc(55% - 0.0333em),
+		100% calc(55% + 0.0333em)
+	);
+}
+
+.md math .tml-xcancel {
+	clip-path: polygon(
+		0.05em 0,
+		0 0.05em,
+		calc(50% - 0.05em) 50%,
+		0 calc(100% - 0.05em),
+		0.05em 100%,
+		50% calc(50% + 0.05em),
+		calc(100% - 0.05em) 100%,
+		100% calc(100% - 0.05em),
+		calc(50% + 0.05em) 50%,
+		100% 0.05em,
+		calc(100% - 0.05em) 0,
+		50% calc(50% - 0.05em)
+	);
+}
+
+.md math .longdiv-top {
+	border-top: 0.067em solid;
+	padding: 0.1em 0.2em 0.2em 0.433em;
+}
+
+.md math .longdiv-arc {
+	position: absolute;
+	top: 0;
+	bottom: 0.1em;
+	left: -0.4em;
+	width: 0.7em;
+	border: 0.067em solid;
+	transform: translateY(-0.067em);
+	border-radius: 70%;
+	clip-path: inset(0 0 0 0.4em);
+	box-sizing: border-box;
+}
+
+.md math .phasor-bottom {
+	border-bottom: 0.067em solid;
+	padding: 0.2em 0.2em 0.1em 0.6em;
+}
+
+.md math .phasor-angle {
+	display: inline-block;
+	position: absolute;
+	left: 0.5px;
+	bottom: -0.04em;
+	height: 100%;
+	aspect-ratio: 0.5;
+	background-color: currentColor;
+	clip-path: polygon(0.05em 100%, 0 calc(100% - 0.05em), calc(100% - 0.05em) 0, 100% 0.05em);
+}
+
+.md math .tml-fbox {
+	padding: 3pt;
+	border: 1px solid;
+}
+
+.md math .circle-pad {
+	padding: 0.267em;
+}
+
+.md math .textcircle {
+	position: absolute;
+	inset: 0;
+	border: 0.067em solid;
+	border-radius: 50%;
+}
+
+.md math .actuarial {
+	padding: 0.03889em 0.03889em 0 0.03889em;
+	border-width: 0.08em 0.08em 0 0;
+	border-style: solid;
+	margin-right: 0.03889em;
+}
+
+.md math .tml-right {
+	text-align: right;
+}
+
+.md math .tml-left {
+	text-align: left;
+}
+
+.md math mtable.tml-small mtd {
+	padding-top: 0.35ex;
+	padding-bottom: 0.35ex;
+}
+
+.md math mtable.tml-jot > mtr > mtd {
+	padding-top: 0.7ex;
+	padding-bottom: 0.7ex;
+}
+
 .md blockquote {
 	border-left: 3px solid var(--border);
 	padding-left: 8px;

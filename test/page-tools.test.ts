@@ -2072,7 +2072,7 @@ it("the tools and the instructions name run_script only while it is not Off", as
 	}
 });
 
-it("the instructions say the panel draws Mermaid and SVG blocks, also with every tool Off (design 6.32, 6.52)", async () => {
+it("the instructions say the panel draws Mermaid and SVG blocks and math, also with every tool Off (design 6.32, 6.52, 6.53)", async () => {
 	const off: PageToolSettings = {
 		tools: { read: "off", observe: "off", act: "off", script: "off", screenshot: "off", diagnostics: "off" },
 		callsPerAnswer: 50,
@@ -2095,6 +2095,10 @@ it("the instructions say the panel draws Mermaid and SVG blocks, also with every
 		expect(told).toContain("The panel shows supported blocks as pictures.");
 		expect(told).toContain("built into Mermaid 12.1.0, such as flowcharts");
 		expect(told).toContain("In the pictures, scripts and links do not work, and external resources are not loaded.");
+		// JSON doubles each backslash.
+		expect(told).toContain(
+			String.raw`For math, use LaTeX: \\(...\\) inline, $$ on separate lines for display, and \\$ for literal dollars.`,
+		);
 	}
 });
 

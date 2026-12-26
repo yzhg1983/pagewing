@@ -186,6 +186,10 @@ as zenuml), and diagrams too large or slow to draw, stay code. A ` ```svg ` bloc
 as a picture the same way, on white; its scripts do not run, and SVG that is not valid stays code. Pictures are drawn on
 your machine and load nothing from the network.
 
+LaTeX math shows typeset: `\(…\)` or `$…$` in a line, and `$$…$$`, `\[…\]`, or a ` ```math ` block on its own lines.
+A price such as "$5 and $10" stays text; write `\$` for a dollar sign next to math. A formula that cannot be typeset
+stays as its source, and Copy keeps the LaTeX. Equations show without numbers.
+
 ## OpenAI web search
 
 Settings > Providers > OpenAI > Web search, On by default, lets OpenAI models search the web when needed, with an API

@@ -53,6 +53,7 @@ const bundles = [
 		entryPoints: {
 			panel: "src/panel/panel.ts",
 			"diagram-worker": "src/panel/diagram-worker.ts",
+			"math-worker": "src/panel/math-worker.ts",
 			diagnostics: "src/diagnostics/diagnostics.ts",
 			"chatgpt-callback": "src/callback/chatgpt-callback.ts",
 		},
