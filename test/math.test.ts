@@ -234,18 +234,15 @@ it("keeps formulas still waiting in the cache, so a redraw does not queue them a
 	}
 	expect(worker().posted).toHaveLength(401);
 	expect(await Promise.all(pending)).toEqual(Array(401).fill(tree));
-	// Settled, the oldest go first, down to the bound: x_{0} and x_{1} for "new".
-	maths.tree("new", false);
-	await settle();
-	worker().answer(tree);
+	// Once the backlog settles, the oldest goes, down to the bound: x_{0}, not x_{1}.
 	maths.tree("x_{1}", false);
-	maths.tree("x_{3}", false);
+	maths.tree("x_{0}", false);
 	await settle();
 	expect(
 		worker()
 			.posted.map((request) => request.tex)
 			.slice(401),
-	).toEqual(["new", "x_{1}"]);
+	).toEqual(["x_{0}"]);
 });
 
 it("ignores replies to other requests, from old workers, and before ready", async () => {

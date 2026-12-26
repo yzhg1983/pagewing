@@ -289,17 +289,13 @@ export class Maths {
 				this.#next();
 			}).then((made) => {
 				entry.settled = true;
+				this.#trim();
 				return generation === this.#generation ? made : null;
 			}),
 			settled: false,
 		};
 		this.#trees.set(key, entry);
-		// Formulas settle in the order asked, so the oldest is settled if any is. One still pending stays, or a redraw
-		// would queue it again.
-		for (const [oldest, { settled }] of this.#trees) {
-			if (this.#trees.size <= MAX_CACHED || !settled) break;
-			this.#trees.delete(oldest);
-		}
+		this.#trim();
 		return entry.tree;
 	}
 
@@ -308,6 +304,18 @@ export class Maths {
 		this.#generation += 1;
 		this.#trees = new Map();
 		for (const job of this.#queue.splice(0)) job.done(null);
+	}
+
+	/**
+	 * Evicts settled trees, oldest first, down to MAX_CACHED; on each new formula and each settled one, so the cache
+	 * shrinks back after a backlog. Formulas settle in the order asked, so the oldest is settled if any is. One still
+	 * pending stays, or a redraw would queue it again.
+	 */
+	#trim(): void {
+		for (const [oldest, { settled }] of this.#trees) {
+			if (this.#trees.size <= MAX_CACHED || !settled) break;
+			this.#trees.delete(oldest);
+		}
 	}
 
 	#next(): void {
