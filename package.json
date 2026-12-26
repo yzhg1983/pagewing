@@ -45,7 +45,7 @@
 		"temml": "0.14.1"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.8",
+		"@biomejs/biome": "2.6.12",
 		"@types/chrome": "0.3.10",
 		"@vitest/coverage-v8": "5.1.2",
 		"esbuild": "0.28.2",
