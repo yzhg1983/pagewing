@@ -78,7 +78,7 @@ import {
 	updateModels,
 	verifyKey,
 } from "./models.ts";
-import { bounded, chromePageAccess, noteLead, PAGE_TIMEOUT_MS, pageMove, watchLeads } from "./page.ts";
+import { bounded, chromePageAccess, isLocal, noteLead, PAGE_TIMEOUT_MS, pageMove, watchLeads } from "./page.ts";
 import { Pages } from "./pages.ts";
 import { EMPTY_CHAT, SELECTION_KIND } from "./projection.ts";
 import { watchTabs } from "./screenshot.ts";
@@ -507,7 +507,8 @@ async function askPage(started: Started, requestId: string, presetId: string): P
 	try {
 		const [attachment, current] = await Promise.all([started.captured, loadSettings()]);
 		if (attachment.documentId === undefined) {
-			notify(tabId, t("pageReadRefused", [attachment.error ?? t("chromeReadRefused")]));
+			if (!attachment.fileAccessOff)
+				notify(tabId, t("pageReadRefused", [attachment.error ?? t("chromeReadRefused")]));
 			return;
 		}
 		const preset = current.prompts.find((other) => other.id === presetId);
@@ -603,6 +604,8 @@ async function addSelection(started: Started): Promise<void> {
 function selectedText(tabId: number, attachment: Attachment): string | undefined {
 	const { selection } = attachment;
 	if (selection !== undefined && selection.trim() !== "") return selection;
+	// The capture told the tab already.
+	if (attachment.fileAccessOff) return undefined;
 	notify(tabId, attachment.error ? t("selectionReadFailed", [attachment.error]) : t("selectTextFirst"));
 	return undefined;
 }
@@ -718,7 +721,16 @@ async function capture(
 	// Chrome's flattened copy covers frames and pages the script could not read. It is used only where it cannot come
 	// from a password field: the script checked the document, or the selection is not in an editable field.
 	if (password) attachment.error = "a password field has focus";
-	else if (attachment.selection === undefined && gesture.selectionText && (checked || gesture.editable === false)) {
+	// For every gesture alike: the tab is told how to let pi read the file (design 6.54).
+	if (
+		attachment.documentId === undefined &&
+		isLocal(gesture.top ?? attachment.url) &&
+		!(await chrome.extension.isAllowedFileSchemeAccess())
+	) {
+		attachment.fileAccessOff = true;
+		attachment.error = "Allow access to file URLs is off for Pagewing";
+		notify(tabId, t("fileAccessOff"), true);
+	} else if (attachment.selection === undefined && gesture.selectionText && (checked || gesture.editable === false)) {
 		attachment.selection = gesture.selectionText;
 		attachment.selectionSource = "selectionText";
 	}
@@ -870,10 +882,10 @@ function schedule(): void {
 }
 onChange(schedule);
 
-function notify(tabId: number, text: string): void {
+function notify(tabId: number, text: string, fileAccess = false): void {
 	const live = liveTab(tabId);
 	if (live === undefined) return;
-	notices.set(live, { id: crypto.randomUUID(), text });
+	notices.set(live, { id: crypto.randomUUID(), text, ...(fileAccess ? { fileAccess: true as const } : {}) });
 	schedule();
 }
 

@@ -1,5 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { limitText, NO_ACCESS, NO_PAGE, offText, PDF_TEXT } from "../src/background/page.ts";
+import {
+	FILE_ACCESS_OFF,
+	LOCAL_FRAME,
+	LOCAL_OTHER,
+	LOCAL_PDF_TEXT,
+	LOCAL_SHOT,
+	LOCAL_TAB,
+	LOCAL_TOOL,
+	limitText,
+	NO_ACCESS,
+	NO_PAGE,
+	offText,
+	PDF_TEXT,
+} from "../src/background/page.ts";
 import { localReason } from "../src/background/reasons.ts";
 import { SCOPE_DENIED } from "../src/background/tab-groups.ts";
 import { type MessageKey, t } from "../src/shared/i18n.ts";
@@ -64,6 +77,13 @@ const TEXTS: readonly (readonly [string, MessageKey, string[]])[] = [
 	],
 	["Cannot read the page: the page has no readable text.", "reasonNoText", []],
 	[PDF_TEXT, "reasonPdf", []],
+	[LOCAL_PDF_TEXT, "reasonPdf", []],
+	[LOCAL_TOOL, "reasonLocalTool", []],
+	[LOCAL_OTHER, "reasonLocalOther", []],
+	[LOCAL_TAB, "reasonLocalTab", []],
+	[LOCAL_FRAME, "reasonLocalFrame", []],
+	[LOCAL_SHOT, "reasonLocalShot", []],
+	[FILE_ACCESS_OFF, "reasonFileAccessOff", []],
 	["Cannot read the page: Frame was removed.", "reasonCannotRead", ["Frame was removed"]],
 	["the page did not answer within 10 s", "reasonPageSlow", ["10"]],
 	["No readable text is selected.", "reasonNoSelection", []],

@@ -24,6 +24,7 @@
 		"test:diagrams": "node test/e2e/diagrams.mjs",
 		"test:math": "node test/e2e/math.mjs",
 		"test:screenshots": "node test/e2e/screenshots.mjs",
+		"test:local-files": "node test/e2e/local-files.mjs",
 		"test:slash": "node test/e2e/slash.mjs",
 		"test:edit": "node test/e2e/edit.mjs",
 		"test:attachments": "node test/e2e/attachments.mjs",

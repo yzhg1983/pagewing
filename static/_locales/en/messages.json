@@ -1388,6 +1388,27 @@
 	"reasonNoText": {
 		"message": "Cannot read the page: it has no readable text."
 	},
+	"fileAccessOff": {
+		"message": "pi cannot read files on your computer: turn on Allow access to file URLs in pi's Chrome details page, then open pi on the file again."
+	},
+	"reasonLocalTool": {
+		"message": "pi only reads files on your computer."
+	},
+	"reasonLocalOther": {
+		"message": "pi reads only the file it was opened on."
+	},
+	"reasonLocalTab": {
+		"message": "pi works only on the file's tab."
+	},
+	"reasonLocalFrame": {
+		"message": "pi reads a file only at its top level."
+	},
+	"reasonLocalShot": {
+		"message": "pi cannot take a screenshot of an HTML or SVG file on your computer."
+	},
+	"reasonFileAccessOff": {
+		"message": "Allow access to file URLs is off for Pagewing."
+	},
 	"reasonPdf": {
 		"message": "Cannot read the page: it is a PDF, whose text pi cannot read."
 	},

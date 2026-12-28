@@ -97,7 +97,15 @@ export type ReadScope = "page" | "selection";
  * `anchor`: whether the URL's fragment names an element by ID or an `<a name>`, a place in the page rather than an
  * app's state (design 6.17); null without a fragment, absent when not checked.
  */
-export type TopDocument = { documentId: string; url: string; origin: string; title: string; anchor?: boolean | null };
+/** `contentType`: the document's MIME type, which a screenshot of a local file needs (design 6.54). */
+export type TopDocument = {
+	documentId: string;
+	url: string;
+	origin: string;
+	title: string;
+	anchor?: boolean | null;
+	contentType?: string;
+};
 
 /** The tab's window, active/minimized state, and window focus when known. */
 export type TabState = { windowId: number; active: boolean; minimized: boolean; focused?: boolean };
@@ -176,6 +184,8 @@ export type PageAccess = {
 	tabState(tabId: number, dispatch?: PageDispatch): Promise<TabState | null>;
 	/** Whether Chrome allows pi on all sites (`<all_urls>`, design 6.28). */
 	allSites(): Promise<boolean>;
+	/** Whether Allow access to file URLs is on (design 6.54); unknown counts as on. */
+	fileAccess?(): Promise<boolean>;
 	/** The site pi last sent the tab to, by a link it clicked or a URL it loaded, if known (design 6.28). */
 	leadsTo(tabId: number): string | null;
 	/** Tab events counted from the worker's start (design 6.26). */
@@ -544,10 +554,15 @@ export type FramePlan = { top: FrameInfo; others: FrameInfo[]; left: number };
  * then the other frames on that origin that show, by frame ID, at most `MAX_FRAMES` in all; `left` counts the ones
  * over that. A string when the top frame is not readable.
  */
-export function planFrames(frames: readonly FrameInfo[]): FramePlan | string {
+export function planFrames(frames: readonly FrameInfo[], attached = ""): FramePlan | string {
 	const top = frames.find((frame) => frame.frameId === 0);
 	if (top === undefined) return `Cannot read the page: pi may not read the tab's page now. ${NO_ACCESS}`;
-	if (top.origin === "null") return notSiteText(top);
+	if (top.origin === "null") {
+		// The attached local file, at its top level only: its frames are other files it chose (design 6.54).
+		if (isLocal(top.url) && isLocal(attached))
+			return sameFile(top.url, attached) ? { top, others: [], left: 0 } : LOCAL_OTHER;
+		return notSiteText(top);
+	}
 	const others = frames
 		.filter((frame) => frame.frameId !== 0 && frame.shown && frame.origin === top.origin)
 		.toSorted((a, b) => a.frameId - b.frameId);
@@ -597,7 +612,7 @@ export async function readTab(
 	// the read starts once more.
 	for (let attempt = 0; ; attempt++) {
 		signal.throwIfAborted();
-		const plan = planFrames(await access.frames(page.tabId));
+		const plan = planFrames(await access.frames(page.tabId), page.url);
 		if (typeof plan === "string") return plan;
 		if (now() >= deadline) return SLOW;
 		let top: FrameText | null;
@@ -612,7 +627,7 @@ export async function readTab(
 			throw error;
 		}
 		if (top === null) return "Cannot read the page: the page has no readable text.";
-		if (top.pdf) return PDF_TEXT;
+		if (top.pdf) return isLocal(top.url) ? LOCAL_PDF_TEXT : PDF_TEXT;
 		const parts = [top.text];
 		let used = top.text.length;
 		let truncated = !top.complete || top.length > top.text.length || plan.left > 0;
@@ -801,7 +816,11 @@ export function readPageTool(deps: PageDeps, config: PageToolSettings): ToolRegi
 				(tx) => latestPage((cursor) => tx.scanEntries({ conversationId, order: "descending" }, 20, cursor)),
 				context,
 			);
-			if (page == null || page.documentId === null) return failure(NO_PAGE);
+			if (page == null) return failure(NO_PAGE);
+			/** `text`, or for a local file while Allow access to file URLs is off, why pi cannot read it (design 6.54). */
+			const unread = async (text: string) =>
+				failure(isLocal(page.url) && !(await fileAccessOn(deps.access)) ? FILE_ACCESS_OFF : text);
+			if (page.documentId === null) return unread(NO_PAGE);
 			const documentId = page.documentId;
 			const run = await runOf(api, conversationId, context);
 			const taskId = Number(api.taskId);
@@ -811,6 +830,8 @@ export function readPageTool(deps: PageDeps, config: PageToolSettings): ToolRegi
 				return args.tab ?? workTab(state, run, page.tabId);
 			}, context);
 			if (reserved === "limit") return failure(limitText(callsPerAnswer));
+			const local = localRefusal(page, reserved, READ_PAGE);
+			if (local !== null) return failure(local);
 			let currentDispatched = false;
 			const currentAccess = {
 				...deps.access,
@@ -857,9 +878,9 @@ export function readPageTool(deps: PageDeps, config: PageToolSettings): ToolRegi
 					if (context.abortSignal?.aborted) throw error;
 					// Chrome's messages end with a period ("No tab with id: 1.").
 					const message = (error instanceof Error ? error.message : String(error)).replace(/\.$/, "");
-					return failure(`Cannot read the page: ${message}. ${NO_ACCESS}`);
+					return unread(`Cannot read the page: ${message}. ${NO_ACCESS}`);
 				}
-				if (typeof read === "string") return failure(read);
+				if (typeof read === "string") return unread(read);
 				if (scope === "selection" && read.text.trim() === "" && !read.truncated)
 					return failure("No readable text is selected.");
 				// Changed from the attached page; another tab's page was never attached (6.29).
@@ -918,6 +939,59 @@ export function readPageTool(deps: PageDeps, config: PageToolSettings): ToolRegi
 /** read_page on a PDF tab (design 6.9): what pi can do instead. */
 export const PDF_TEXT =
 	"Cannot read the page: it is a PDF in Chrome's PDF viewer, whose text pi cannot read. If screenshot_page is offered, use it to see the part on screen; the viewer takes a moment to draw a page, so if the image is blank, take it again. If act_on_page is offered, to show page N first, navigate to the PDF's URL with #page=N, then reload. A selection sent with Ask pi is already in the user's message; otherwise ask the user to select the passage and choose Ask pi.";
+
+/** The same for a PDF on the user's computer, which pi cannot page (design 6.54). */
+export const LOCAL_PDF_TEXT =
+	"Cannot read the page: it is a PDF in Chrome's PDF viewer, whose text pi cannot read. If screenshot_page is offered, use it to see the part on screen; the viewer takes a moment to draw a page, so if the image is blank, take it again. To see another page, ask the user to scroll to it. A selection sent with Ask pi is already in the user's message; otherwise ask the user to select the passage and choose Ask pi.";
+
+/** Whether `url` is a file on the user's computer (design 6.54): by its scheme, never by an origin. */
+export function isLocal(url: string): boolean {
+	return URL.parse(url)?.protocol === "file:";
+}
+
+/** The same local file: a reload or an in-page link keeps it. */
+function sameFile(one: string, two: string): boolean {
+	const [a, b] = [URL.parse(one), URL.parse(two)];
+	if (a === null || b === null) return false;
+	a.hash = "";
+	b.hash = "";
+	return a.href === b.href;
+}
+
+/** Whether Allow access to file URLs is on; unknown counts as on. */
+export const fileAccessOn = (access: Pick<PageAccess, "fileAccess">) => access.fileAccess?.() ?? Promise.resolve(true);
+
+export const LOCAL_TOOL =
+	"pi only reads files on your computer: it cannot act on them, run scripts, or go to another file.";
+export const LOCAL_OTHER =
+	"pi reads only the file on your computer that the user opened pi on. Ask the user to open pi on this file.";
+export const LOCAL_TAB =
+	"While a file on the user's computer is attached, pi works on its tab only. Answer from it, or ask the user to open pi on the other tab.";
+export const LOCAL_FRAME =
+	"pi reads a file on your computer only at its top level. A selection sent with Ask pi is already in the user's message.";
+export const LOCAL_SHOT =
+	"pi cannot take a screenshot of an HTML or SVG file on your computer; read it with read_page.";
+export const FILE_ACCESS_OFF =
+	"Cannot read the page: Allow access to file URLs is off for Pagewing, so pi cannot read files on your computer. Ask the user to turn it on in Pagewing's details, then open pi on the file again.";
+
+/** The tools that may work on a local file: they read and change nothing (design 6.54). */
+const LOCAL_TOOLS: ReadonlySet<string> = new Set([READ_PAGE, OBSERVE_PAGE, WAIT_ON_PAGE, SCREENSHOT_PAGE, LIST_TABS]);
+
+/**
+ * Why `tool` may not work on tab `tabId` while `attached` is the attached page (design 6.54); null when it may, and
+ * for every page that is not a local file.
+ */
+export function localRefusal(attached: PageRef, tabId: number, tool: string): string | null {
+	if (!isLocal(attached.url)) return null;
+	if (!LOCAL_TOOLS.has(tool)) return LOCAL_TOOL;
+	if (tool !== LIST_TABS && tabId !== attached.tabId) return LOCAL_TAB;
+	if (attached.frameId !== 0) return LOCAL_FRAME;
+	return null;
+}
+
+/** The documents a screenshot may show on a local page: none runs a script that could add a frame (design 6.54). */
+export const shotOfLocal = (top: TopDocument) =>
+	/^(?:application\/pdf|text\/plain|image\/(?!svg)[\w.+-]+)$/.test(top.contentType ?? "");
 
 export const NO_PAGE =
 	"No readable page is attached to the user's latest message. Ask the user to open the page and click the pi toolbar button, or select text and choose Ask pi.";
@@ -1331,7 +1405,13 @@ function topInfo(maxUrl: number): Omit<TopDocument, "documentId"> {
 				[...document.getElementsByName(name)].some((element) => element.tagName === "A"),
 		);
 	}
-	return { url: location.href.slice(0, maxUrl), origin: self.origin, title: document.title.slice(0, 300), anchor };
+	return {
+		url: location.href.slice(0, maxUrl),
+		origin: self.origin,
+		title: document.title.slice(0, 300),
+		anchor,
+		contentType: document.contentType,
+	};
 }
 
 /** By tab: the site pi last saw the tab sent to (design 6.28), which a site card names when Chrome does not let pi in. */
@@ -1570,6 +1650,7 @@ export const chromePageAccess: PageAccess = {
 		}
 	},
 	allSites: () => chrome.permissions.contains({ origins: ["<all_urls>"] }),
+	fileAccess: () => chrome.extension.isAllowedFileSchemeAccess(),
 	// Read when the card shows: the link's report and Chrome's new tab may arrive in either order.
 	leadsTo(tabId) {
 		const opener = openers.get(tabId);
