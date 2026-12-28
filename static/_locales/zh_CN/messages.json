@@ -1388,6 +1388,9 @@
 	"reasonNoText": {
 		"message": "无法读取网页：页面上没有可读的文字。"
 	},
+	"reasonPdf": {
+		"message": "无法读取网页：这是 PDF，pi 无法读取其中的文字。"
+	},
 	"reasonCannotRead": {
 		"message": "无法读取网页：$1。"
 	},

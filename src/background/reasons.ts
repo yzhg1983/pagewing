@@ -119,6 +119,7 @@ const REASONS: readonly (readonly [RegExp, MessageKey])[] = [
 	[/^the page did not answer within (\d+) s$/, "reasonPageSlow"],
 	[/^Cannot read the page: pi may not read the tab's page now$/, "reasonCannotReadNow"],
 	[/^Cannot read the page: the page has no readable text$/, "reasonNoText"],
+	[/^Cannot read the page: it is a PDF in Chrome's PDF viewer, whose text pi cannot read\. /, "reasonPdf"],
 	[
 		/^Cannot read the page: the tab did not answer within (\d+) s\. Ask the user to ask again when the page has loaded$/,
 		"reasonReadSlow",

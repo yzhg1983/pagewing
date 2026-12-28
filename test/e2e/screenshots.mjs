@@ -3,7 +3,7 @@
 // Extensions.triggerAction); a same-origin navigation; another origin; a background tab; crops in view, below the fold,
 // in a scrolled list, and cut by the view; 150% zoom; pinch zoom; a thumbnail's fold with focus in it, its viewer, and
 // Stop, also under the viewer (design 6.23); a noisy page; the quota; the tab watch across a navigation away and back from the back/forward
-// cache; Settings. No request leaves the machine.
+// cache; a PDF (read_page's message and its screenshot); Settings. No request leaves the machine.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -316,8 +316,38 @@ const TALL_PAGES = {
 <div style="height: 400px"></div><div class="bands" role="img" aria-label="Scaled item" style="height: 500px; width: 300px"></div><div style="height: 400px"></div></div>
 <div style="height: 1500px"></div>`,
 };
+/** A PDF of one page per line of `lines`, in Helvetica. */
+function pdfOf(lines) {
+	const objects = [
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		`<< /Type /Pages /Kids [${lines.map((_, k) => `${4 + 2 * k} 0 R`).join(" ")}] /Count ${lines.length} >>`,
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+	];
+	for (const [k, line] of lines.entries()) {
+		const content = `BT /F1 18 Tf 20 100 Td (${line}) Tj ET`;
+		objects.push(
+			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents ${5 + 2 * k} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+			`<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+		);
+	}
+	let out = "%PDF-1.4\n";
+	const offsets = objects.map((object, k) => {
+		const at = out.length;
+		out += `${k + 1} 0 obj\n${object}\nendobj\n`;
+		return at;
+	});
+	const xref = out.length;
+	out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+	for (const at of offsets) out += `${String(at).padStart(10, "0")} 00000 n \n`;
+	return `${out}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
+const PDF = pdfOf(["Page one of the paper", "Page two of the paper"]);
 const pagesServer = createHttp((req, res) => {
 	const path = req.url.split("?")[0];
+	if (path === "/paper.pdf") {
+		res.writeHead(200, { "content-type": "application/pdf" });
+		return res.end(PDF);
+	}
 	res.writeHead(200, { "content-type": "text/html" });
 	if (path === "/noise") return res.end(NOISE_PAGE);
 	if (path === "/tall") return res.end(TALL_PAGE);
@@ -516,6 +546,7 @@ try {
 			[requestImages.at(-1), x, y],
 		);
 	const red = (color) => color != null && color.r > 200 && color.g < 60 && color.b < 60;
+	const white = (color) => color != null && color.r > 240 && color.g > 240 && color.b > 240;
 	const saveImage = (name) => {
 		const url = requestImages.at(-1);
 		if (url !== undefined)
@@ -917,7 +948,6 @@ try {
 	got = await turn(panel, "Next", [shot()]);
 	result = parse(got[0]?.text ?? "");
 	check("after a same-origin link, the capture still works, with the new URL", result.url === `${A}/next`, got);
-	await web.goto(`${A}/box`);
 
 	// 150% zoom: the image has device pixels.
 	await worker.evaluate(async (tabId) => chrome.tabs.setZoom(tabId, 1.5), tab);
@@ -1356,6 +1386,36 @@ try {
 			walk.steps[0]?.shown.from >= 0.8 * walk.first.shown.to - 2,
 		{ first: walk.first.shown, steps: walk.steps },
 	);
+	await web.goto(`${A}/box`);
+	await attach(web, panel);
+
+	// A PDF on the site (design 6.9), in a new chat: read_page says what to do instead, and the screenshot shows the
+	// viewer.
+	await panel.click("#new-chat");
+	await web.goto(`${A}/paper.pdf`);
+	// The viewer's document has no title: the panel names the site.
+	await worker.evaluate(async (url) => {
+		const [tab] = await chrome.tabs.query({ url });
+		await globalThis.__piTest.begin("context-menu", tab, { frameId: 0, url: tab.url, top: tab.url }).resolved;
+	}, web.url());
+	await panel.waitForFunction(() => document.getElementById("page-text").textContent === "a.test");
+	// The viewer draws the page a moment after it loads; until then a capture is its grey background.
+	await sleep(3000);
+	got = await turn(panel, "PDF", [{ calls: [["read_page", {}]] }, shot()]);
+	check(
+		"read_page on a PDF says to use screenshot_page or a selection",
+		got[0]?.text?.startsWith("Cannot read the page: it is a PDF in Chrome's PDF viewer") &&
+			got[0].text.includes("screenshot_page") &&
+			got[0].text.includes("#page=N"),
+		got,
+	);
+	result = parse(got[1]?.text ?? "");
+	check(
+		"a screenshot of a PDF shows its viewer",
+		result.url === `${A}/paper.pdf` && result.width > 0 && requestImages.length === 1 && white(await pixel(450, 300)),
+		got,
+	);
+	saveImage("pdf");
 	await web.goto(`${A}/box`);
 	await attach(web, panel);
 
