@@ -1388,6 +1388,9 @@
 	"reasonNoText": {
 		"message": "Cannot read the page: it has no readable text."
 	},
+	"reasonPdf": {
+		"message": "Cannot read the page: it is a PDF, whose text pi cannot read."
+	},
 	"reasonCannotRead": {
 		"message": "Cannot read the page: $1."
 	},

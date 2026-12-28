@@ -87,7 +87,8 @@ export type FrameMeta = { frameId: number; documentId: string; origin: string; p
  * What the reader found in one document: its text, at most the `maxChars` asked for, the length of all it read, and
  * whether it read all of the document in its time.
  */
-export type FrameText = { url: string; title: string; text: string; length: number; complete: boolean };
+/** `pdf`: Chrome's PDF viewer, whose text no script can read. */
+export type FrameText = { url: string; title: string; text: string; length: number; complete: boolean; pdf?: true };
 
 export type ReadScope = "page" | "selection";
 
@@ -582,6 +583,7 @@ export async function readTab(
 		signal.throwIfAborted();
 		const read = await access.text(page.tabId, page.documentId, MAX_PAGE_CHARS, deadline - now(), scope);
 		if (read === null) return "Cannot read the page: the page has no readable text.";
+		if (read.pdf) return PDF_TEXT;
 		return {
 			documentId: page.documentId,
 			url: read.url,
@@ -610,6 +612,7 @@ export async function readTab(
 			throw error;
 		}
 		if (top === null) return "Cannot read the page: the page has no readable text.";
+		if (top.pdf) return PDF_TEXT;
 		const parts = [top.text];
 		let used = top.text.length;
 		let truncated = !top.complete || top.length > top.text.length || plan.left > 0;
@@ -912,6 +915,10 @@ export function readPageTool(deps: PageDeps, config: PageToolSettings): ToolRegi
 	});
 }
 
+/** read_page on a PDF tab (design 6.9): what pi can do instead. */
+export const PDF_TEXT =
+	"Cannot read the page: it is a PDF in Chrome's PDF viewer, whose text pi cannot read. If screenshot_page is offered, use it to see the part on screen; the viewer takes a moment to draw a page, so if the image is blank, take it again. If act_on_page is offered, to show page N first, navigate to the PDF's URL with #page=N, then reload. A selection sent with Ask pi is already in the user's message; otherwise ask the user to select the passage and choose Ask pi.";
+
 export const NO_PAGE =
 	"No readable page is attached to the user's latest message. Ask the user to open the page and click the pi toolbar button, or select text and choose Ask pi.";
 
@@ -968,6 +975,16 @@ function frameMeta(): Omit<FrameMeta, "frameId" | "documentId"> {
  * Self-contained: Chrome serializes it.
  */
 function readFrameText(maxChars: number, budgetMs: number, maxUrl: number, scope: ReadScope): FrameText | null {
+	// The viewer draws the PDF in Chrome's own frame: this document is only its empty shell.
+	if (document.contentType === "application/pdf")
+		return {
+			url: location.href.slice(0, maxUrl),
+			title: document.title,
+			text: "",
+			length: 0,
+			complete: true,
+			pdf: true,
+		};
 	if (document.body === null) return null;
 	const end = performance.now() + budgetMs;
 	let complete = true;

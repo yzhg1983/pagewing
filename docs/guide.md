@@ -275,5 +275,8 @@ report a problem.
 ## Limits
 
 - Pagewing does not run in incognito windows.
-- pi cannot read Chrome's own pages, the Chrome Web Store, or the PDF viewer.
+- pi cannot read Chrome's own pages or the Chrome Web Store.
+- pi cannot read the text of a PDF. With Screenshot page on, it looks at the part on screen, and with Act on page on,
+  it can go to another page first. You can also select a passage and choose Ask pi. PDFs on your computer (`file://`)
+  are not supported.
 - A task interrupted by Chrome is resumed once at most ([When Chrome stops pi](#when-chrome-stops-pi)).

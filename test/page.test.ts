@@ -25,6 +25,7 @@ import {
 	type PageAccess,
 	type PageReads,
 	PageReadsDoc,
+	PDF_TEXT,
 	pageMove,
 	planFrames,
 	READ_PAGE,
@@ -88,6 +89,8 @@ type FakeFrame = {
 	gone?: true;
 	/** Its reader answers when this settles. */
 	wait?: Promise<void>;
+	/** Chrome's PDF viewer. */
+	pdf?: true;
 };
 
 /**
@@ -95,7 +98,7 @@ type FakeFrame = {
  * undefined: closed.
  */
 type Showing =
-	| { documentId: string; url?: string; title?: string; complete?: boolean; frames?: FakeFrame[] }
+	| { documentId: string; url?: string; title?: string; complete?: boolean; pdf?: true; frames?: FakeFrame[] }
 	| undefined;
 
 async function setup(texts: Record<string, string>, options: Options = {}) {
@@ -120,6 +123,7 @@ async function setup(texts: Record<string, string>, options: Options = {}) {
 		url: now.url ?? `https://example.com/${now.documentId}`,
 		text: texts[now.documentId] ?? "",
 		complete: now.complete ?? true,
+		...(now.pdf ? { pdf: true as const } : {}),
 	});
 	/** The documents tab 1 shows now. */
 	const documents = (): FakeFrame[] => (showing === undefined ? [] : [topOf(showing), ...(showing.frames ?? [])]);
@@ -155,7 +159,14 @@ async function setup(texts: Record<string, string>, options: Options = {}) {
 			const title = found.frameId === 0 ? (showing?.title ?? "Title") : `Frame ${found.frameId}`;
 			const { url, complete = true } = found;
 			const text = scope === "selection" ? (selections[documentId] ?? "") : found.text;
-			return { url, title, text: text.slice(0, maxChars), length: text.length, complete };
+			return {
+				url,
+				title,
+				text: text.slice(0, maxChars),
+				length: text.length,
+				complete,
+				...(found.pdf ? { pdf: true as const } : {}),
+			};
 		},
 		async current(_tabId, documentId) {
 			calls.current.push(documentId);
@@ -361,6 +372,31 @@ it("no readable selection is a simple result, never a whole-page fallback or a c
 	await idle();
 	expect(seen[0]).toMatchObject({ isError: true, text: "No readable text is selected." });
 	expect(seen[1]!.envelope).toMatchObject({ scope: "selection", text: "selected later" });
+});
+
+it("a PDF in Chrome's viewer says what pi can do instead of returning its empty shell", async () => {
+	const { tab, faux, seen, read, answer, idle, show } = await setup({ doc1: "" });
+	show({ documentId: "doc1", url: "https://example.com/paper.pdf", pdf: true });
+	faux.setResponses([read(), read({ scope: "selection" }), answer()]);
+	await tab.send(withPage("pdf", "Summarize this PDF", page("doc1")));
+	await idle();
+	expect(seen.slice(0, 2)).toEqual([
+		{ isError: true, text: PDF_TEXT },
+		{ isError: true, text: PDF_TEXT },
+	]);
+});
+
+it("a PDF in a frame, attached by a gesture in it, says the same", async () => {
+	const { tab, faux, seen, read, answer, idle, show } = await setup({ doc1: "the page around it" });
+	const url = "https://example.com/paper.pdf";
+	show({ documentId: "doc1", frames: [{ frameId: 1, documentId: "viewer", url, text: "", pdf: true }] });
+	faux.setResponses([read(), read({ scope: "selection" }), answer()]);
+	await tab.send(withPage("pdf-frame", "Explain this", { ...page("viewer"), frameId: 1, url }));
+	await idle();
+	expect(seen.slice(0, 2)).toEqual([
+		{ isError: true, text: PDF_TEXT },
+		{ isError: true, text: PDF_TEXT },
+	]);
 });
 
 it("selection scope keeps same-origin visible-frame limits and flags incomplete reads", async () => {
