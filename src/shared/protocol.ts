@@ -9,7 +9,7 @@
 
 import type { Preset } from "./presets.ts";
 
-export const PROTOCOL_VERSION = 47;
+export const PROTOCOL_VERSION = 48;
 export const PANEL_PORT = "panel";
 export const MAX_UNACKED = 4;
 
@@ -292,6 +292,8 @@ export type Attachment = {
 	/** Of the top page: whether its URL's fragment names an element in it. Absent when unknown or without a fragment. */
 	anchor?: boolean;
 	error?: string;
+	/** A file on the user's computer that Chrome would not let pi read: Allow access to file URLs is off (design 6.54). */
+	fileAccessOff?: true;
 };
 
 export type Command =
@@ -604,7 +606,8 @@ export type Draft = {
 	insert: boolean;
 };
 
-export type Notice = { id: string; text: string };
+/** `fileAccess`: the notice offers to open Pagewing's details, where Allow access to file URLs is (design 6.54). */
+export type Notice = { id: string; text: string; fileAccess?: true };
 
 /**
  * Allow (for a site card: after Chrome allowed it), or Deny (Cancel). A script card's "answer": run this script and,

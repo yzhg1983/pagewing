@@ -1388,6 +1388,27 @@
 	"reasonNoText": {
 		"message": "无法读取网页：页面上没有可读的文字。"
 	},
+	"fileAccessOff": {
+		"message": "pi 无法读取你电脑上的文件：请在 pi 的扩展详情页中开启“允许访问文件网址”，然后在该文件上重新打开 pi。"
+	},
+	"reasonLocalTool": {
+		"message": "pi 对电脑上的文件只能读取。"
+	},
+	"reasonLocalOther": {
+		"message": "pi 只读取打开它时所在的文件。"
+	},
+	"reasonLocalTab": {
+		"message": "pi 只在该文件的标签页上工作。"
+	},
+	"reasonLocalFrame": {
+		"message": "pi 只读取文件的顶层页面。"
+	},
+	"reasonLocalShot": {
+		"message": "pi 无法为电脑上的 HTML 或 SVG 文件截图。"
+	},
+	"reasonFileAccessOff": {
+		"message": "Pagewing 未开启“允许访问文件网址”。"
+	},
 	"reasonPdf": {
 		"message": "无法读取网页：这是 PDF，pi 无法读取其中的文字。"
 	},

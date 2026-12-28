@@ -106,6 +106,7 @@ const ui = {
 	storageFull: element("storage-full"),
 	notice: element("notice"),
 	noticeText: element("notice-text"),
+	noticeDetails: element<HTMLButtonElement>("notice-details"),
 	dismissNotice: element<HTMLButtonElement>("dismiss-notice"),
 	chatView: element("chat-view"),
 	setup: element("setup"),
@@ -288,6 +289,9 @@ function render(next: PanelState): void {
 	ui.storageFull.hidden = !next.status.storageFull;
 	ui.notice.hidden = next.notice === null;
 	ui.noticeText.textContent = next.notice?.text ?? "";
+	// Drops the style of a failure to open pi's details page, shown in its place.
+	ui.noticeText.className = "";
+	ui.noticeDetails.hidden = next.notice?.fileAccess !== true;
 	renderSetup(next);
 	renderScriptsSetup(next);
 	advanced.renderAgents(next.status.agents);
@@ -685,7 +689,10 @@ function confirmScriptsEnabled(): void {
 	}, SCRIPTS_ENABLED_MS);
 }
 
-/** pi's details page, where Chrome's Allow User Scripts switch for pi is; why not in `line`, if Chrome refuses. */
+/**
+ * pi's details page, where Chrome's Allow User Scripts and Allow access to file URLs switches for pi are; why not in
+ * `line`, if Chrome refuses.
+ */
 function openDetailsPage(line: HTMLElement): void {
 	chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }).catch((error: Error) => {
 		showResult(line, t("detailsFailed", [error.message]), false);
@@ -693,6 +700,7 @@ function openDetailsPage(line: HTMLElement): void {
 }
 
 ui.scriptsSetupOpen.addEventListener("click", () => openDetailsPage(ui.scriptsSetupResult));
+ui.noticeDetails.addEventListener("click", () => openDetailsPage(ui.noticeText));
 ui.scriptsSetupSkip.addEventListener("click", () => {
 	void finishScriptsSetup();
 	if (state !== undefined) renderScriptsSetup(state);

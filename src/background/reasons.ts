@@ -119,6 +119,16 @@ const REASONS: readonly (readonly [RegExp, MessageKey])[] = [
 	[/^the page did not answer within (\d+) s$/, "reasonPageSlow"],
 	[/^Cannot read the page: pi may not read the tab's page now$/, "reasonCannotReadNow"],
 	[/^Cannot read the page: the page has no readable text$/, "reasonNoText"],
+	// Local files (design 6.54).
+	[
+		/^pi only reads files on your computer: it cannot act on them, run scripts, or go to another file$/,
+		"reasonLocalTool",
+	],
+	[/^pi reads only the file on your computer that the user opened pi on\. /, "reasonLocalOther"],
+	[/^While a file on the user's computer is attached, pi works on its tab only\. /, "reasonLocalTab"],
+	[/^pi reads a file on your computer only at its top level\. /, "reasonLocalFrame"],
+	[/^pi cannot take a screenshot of an HTML or SVG file on your computer; read it with read_page$/, "reasonLocalShot"],
+	[/^Cannot read the page: Allow access to file URLs is off for Pagewing, /, "reasonFileAccessOff"],
 	// Only its first sentence: the rest of PDF_TEXT is advice for the model, which the panel leaves out.
 	[/^Cannot read the page: it is a PDF in Chrome's PDF viewer, whose text pi cannot read\. /, "reasonPdf"],
 	[

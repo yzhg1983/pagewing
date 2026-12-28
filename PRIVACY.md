@@ -3,7 +3,7 @@
 Pagewing is a Chrome extension that sends your questions, and the parts of web pages you choose, to an AI provider
 that you set up. This policy says what it handles, where that goes, and how to delete it.
 
-Last updated: 2026-11-21.
+Last updated: 2026-12-28.
 
 ## In short
 
@@ -106,6 +106,11 @@ On a page it may read, Pagewing notes which site a link, a form, or the page its
 it then needs access there, it can ask for that site by name. It keeps only the site's name, in memory, until the tab
 moves on to a page Pagewing may read or closes. A message you send about a page the tab has left tells your AI
 provider that site, as above.
+
+Files on your computer (`file://`) are read only if you turn on Chrome's "Allow access to file URLs" for Pagewing, and
+then only the file you opened pi on: its text, or with Screenshot page on, an image of a text file, a PDF, or an
+image. Like a page, what is read goes to your AI provider, with the file's path as its address. pi does not open other
+files, act on the file, or run scripts in it.
 
 ## Deleting your data
 

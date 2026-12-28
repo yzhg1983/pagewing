@@ -40,10 +40,16 @@ import {
 	ACT_ON_PAGE,
 	bounded,
 	type Encoded,
+	FILE_ACCESS_OFF,
 	failure,
+	fileAccessOn,
+	isLocal,
 	LIST_TABS,
+	LOCAL_OTHER,
+	LOCAL_SHOT,
 	latestPage,
 	limitText,
+	localRefusal,
 	MAX_OPENED_TABS,
 	MAX_PAGE_CHARS,
 	MAX_RESULT_BYTES,
@@ -69,8 +75,10 @@ import {
 	reserveCall,
 	runOf,
 	SCREENSHOT_PAGE,
+	sameFile,
 	samePage,
 	scopedPageAccess,
+	shotOfLocal,
 	spent,
 	strLit,
 	type TopDocument,
@@ -296,7 +304,8 @@ function workPage(page: PageRef | null | undefined): (PageRef & { origin: string
 	if (page == null) return NO_PAGE;
 	if (page.frameId !== 0)
 		return "pi can act only on a page attached at its top level; ask the user to click the pi button on the page.";
-	const origin = originOf(page.url);
+	// A local file has no site: `URL.origin` gives "file://" in Chrome and "null" elsewhere (design 6.54).
+	const origin = isLocal(page.url) ? "file://" : originOf(page.url);
 	if (origin === null) return NO_PAGE;
 	return { ...page, origin };
 }
@@ -311,7 +320,12 @@ async function reach(deps: PageDeps, tabId: number, context: Context): Promise<T
 }
 
 /** The tab's top document, if Chrome lets pi script it and it is on a site (design 6.28). */
-async function topOf(deps: PageDeps, page: PageRef, context: Context): Promise<TopDocument | string> {
+async function topOf(
+	deps: PageDeps,
+	page: PageRef,
+	context: Context,
+	attached: PageRef,
+): Promise<TopDocument | string> {
 	let top: TopDocument | null;
 	try {
 		top = await reach(deps, page.tabId, context);
@@ -320,8 +334,14 @@ async function topOf(deps: PageDeps, page: PageRef, context: Context): Promise<T
 		if (error instanceof ScopeDenied || error instanceof PageRefused) return error.message;
 		throw error;
 	}
-	if (top === null) return `Cannot reach the page. ${NO_ACCESS}`;
-	return top.origin === "null" ? notSiteText(top) : top;
+	if (top === null)
+		return isLocal(attached.url) && !(await fileAccessOn(deps.access))
+			? FILE_ACCESS_OFF
+			: `Cannot reach the page. ${NO_ACCESS}`;
+	if (top.origin !== "null") return top;
+	// The attached local file, while the tab shows it (design 6.54); localRefusal() has checked the tool and the tab.
+	if (isLocal(top.url) && isLocal(attached.url)) return sameFile(top.url, attached.url) ? top : LOCAL_OTHER;
+	return notSiteText(top);
 }
 
 /** The attached page with the tab the page tools work on in run `run` (design 6.29). */
@@ -782,8 +802,10 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 			const limited = await reserve(api, run, callsPerAnswer, context);
 			if (limited !== null) return failure(limited);
 			const page = await onTab(api, attached, run, context, args.tab);
+			const local = localRefusal(attached, page.tabId, OBSERVE_PAGE);
+			if (local !== null) return failure(local);
 			const { access, wait: bounded } = scopedPageAccess(deps, attached.tabId, page.tabId, OBSERVE_PAGE, context);
-			const top = await topOf({ ...deps, access, wait: bounded }, page, context);
+			const top = await topOf({ ...deps, access, wait: bounded }, page, context, attached);
 			if (typeof top === "string") return failure(top);
 
 			const maps = await api.snapshot(RefMapsDoc, conversationId, context);
@@ -884,8 +906,10 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 			const limited = await reserve(api, run, callsPerAnswer, context);
 			if (limited !== null) return failure(limited);
 			const page = await onTab(api, attached, run, context, args.tab);
+			const local = localRefusal(attached, page.tabId, WAIT_ON_PAGE);
+			if (local !== null) return failure(local);
 			const { access, wait: bounded } = scopedPageAccess(deps, attached.tabId, page.tabId, WAIT_ON_PAGE, context);
-			const top = await topOf({ ...deps, access, wait: bounded }, page, context);
+			const top = await topOf({ ...deps, access, wait: bounded }, page, context, attached);
 			if (typeof top === "string") return failure(top);
 			const now = () => access.now?.() ?? Date.now();
 			// The first run's page and deadline; a rerun after a restart keeps them.
@@ -1062,6 +1086,8 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 			const anchorId = attached.tabId;
 			const action = args.action as Action;
 			const page = await onTab(api, attached, run, context, args.tab);
+			const local = localRefusal(attached, page.tabId, ACT_ON_PAGE);
+			if (local !== null) return refused(local);
 			let dispatchPolicy = (): string | null => null;
 			let stopNoting = (): number[] => [];
 			const guarded = {
@@ -1137,7 +1163,7 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 			if (action === "switch_tab") {
 				const number = args.tab!;
 				const tabId = number;
-				const top = await topOf(scoped, { ...attached, tabId }, context);
+				const top = await topOf(scoped, { ...attached, tabId }, context, attached);
 				if (typeof top === "string") return refused(top);
 				// Outside the commit: the Session's one mutation line must not wait on Chrome. A selection grants no access;
 				// every later dispatch checks scope again.
@@ -1158,7 +1184,7 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 					details: { summary, ...envelope, step },
 				};
 			}
-			const top = await topOf(scoped, page, context);
+			const top = await topOf(scoped, page, context, attached);
 			if (typeof top === "string") return refused(top);
 			const maps = await api.snapshot(RefMapsDoc, conversationId, context);
 			const call: FrameCall = { scope: { access, wait: bounded }, tabId: page.tabId, context, timeoutMs };
@@ -1592,6 +1618,8 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 				const limited = await reserve(api, run, callsPerAnswer, context);
 				if (limited !== null) return refused(limited);
 				const page = await onTab(api, attached, run, context, args.tab);
+				const local = localRefusal(attached, page.tabId, RUN_SCRIPT);
+				if (local !== null) return refused(local);
 				let scriptDocument: string | null = null;
 				const { access, wait: bounded } = scopedPageAccess(
 					deps,
@@ -1601,7 +1629,7 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 					context,
 					() => notAllowed(deps.currentSettings().tools.script, scriptDocument),
 				);
-				const top = await topOf({ ...deps, access, wait: bounded }, page, context);
+				const top = await topOf({ ...deps, access, wait: bounded }, page, context, attached);
 				if (typeof top === "string") return refused(top);
 				scriptDocument = top.documentId;
 				await recordBefore({ access, wait: bounded }, page.tabId, top, context);
@@ -1759,6 +1787,8 @@ export function pageExtension(deps: PageDeps, config: PageToolOffer): Extension 
 			const limited = await reserve(api, run, callsPerAnswer, context);
 			if (limited !== null) return failure(limited);
 			const page = await onTab(api, attached, run, context, args.tab);
+			const local = localRefusal(attached, page.tabId, SCREENSHOT_PAGE);
+			if (local !== null) return failure(local);
 			const { access, wait: bounded } = scopedPageAccess(deps, attached.tabId, page.tabId, SCREENSHOT_PAGE, context);
 			const limit = await imageLimit(api, tools, context);
 			if (typeof limit === "string") return failure(limit);
@@ -1774,8 +1804,10 @@ to start a new chat.`;
 				);
 			const tooLargeText = `This chat's images already take ${(sent.bytes / 1e6).toFixed(1)} MB of each request, the most pi allows (${MAX_IMAGE_BYTES / 1e6} MB). ${wayOut}`;
 			if (sent.bytes >= MAX_IMAGE_BYTES) return failure(tooLargeText);
-			const top = await topOf({ ...deps, access, wait: bounded }, page, context);
+			const top = await topOf({ ...deps, access, wait: bounded }, page, context, attached);
 			if (typeof top === "string") return failure(top);
+			// Of the document the capture checks before and after: one that runs no script, so adds no frame (design 6.54).
+			if (isLocal(top.url) && !shotOfLocal(top)) return failure(LOCAL_SHOT);
 			let target: AgentTarget | null = null;
 			if (ref !== undefined) {
 				const found = refIn(await api.snapshot(RefMapsDoc, conversationId, context), ref, top.documentId);
@@ -2028,8 +2060,10 @@ to start a new chat.`;
 		const limited = await reserve(api, run, callsPerAnswer, context);
 		if (limited !== null) return limited;
 		const page = await onTab(api, attached, run, context, tab);
+		const local = localRefusal(attached, page.tabId, tool);
+		if (local !== null) return local;
 		const scoped = scopedPageAccess(deps, attached.tabId, page.tabId, tool, context);
-		const top = await topOf({ ...deps, ...scoped }, page, context);
+		const top = await topOf({ ...deps, ...scoped }, page, context, attached);
 		if (typeof top === "string") return top;
 		const members = await scoped.wait(() => scoped.access.check(), context, timeoutMs);
 		const groupId = members.find((member) => member.id === page.tabId)?.groupId ?? -1;
@@ -2214,6 +2248,8 @@ to start a new chat.`;
 						const page = workPage(await latestPage((cursor) => deps.entries(conversationId, cursor, context)));
 						// No card for a call that execute() refuses.
 						if (typeof page === "string") return undefined;
+						// A local file has no site to allow: execute() reads it or says why not (design 6.54).
+						if (isLocal(page.url)) return undefined;
 						// Metadata-only listing never scripts a tab or asks for a site grant.
 						if (call.name === LIST_TABS) return undefined;
 						// Scope is always anchored to the attached tab, never the selected target.

@@ -78,7 +78,7 @@ import {
 	updateModels,
 	verifyKey,
 } from "./models.ts";
-import { bounded, chromePageAccess, noteLead, PAGE_TIMEOUT_MS, pageMove, watchLeads } from "./page.ts";
+import { bounded, chromePageAccess, isLocal, noteLead, PAGE_TIMEOUT_MS, pageMove, watchLeads } from "./page.ts";
 import { Pages } from "./pages.ts";
 import { EMPTY_CHAT, SELECTION_KIND } from "./projection.ts";
 import { watchTabs } from "./screenshot.ts";
@@ -507,7 +507,8 @@ async function askPage(started: Started, requestId: string, presetId: string): P
 	try {
 		const [attachment, current] = await Promise.all([started.captured, loadSettings()]);
 		if (attachment.documentId === undefined) {
-			notify(tabId, t("pageReadRefused", [attachment.error ?? t("chromeReadRefused")]));
+			if (!attachment.fileAccessOff)
+				notify(tabId, t("pageReadRefused", [attachment.error ?? t("chromeReadRefused")]));
 			return;
 		}
 		const preset = current.prompts.find((other) => other.id === presetId);
@@ -599,10 +600,24 @@ async function addSelection(started: Started): Promise<void> {
 	}
 }
 
+/**
+ * Whether a gesture that could not read its page was on a file Chrome keeps from pi (design 6.54). Chrome 153 gives
+ * no URL for such a tab, only its error for a host pi has no access to, which a gesture's activeTab would have given
+ * on any site.
+ */
+async function fileLike(url: string, error: string | undefined): Promise<boolean> {
+	const hidden =
+		url === "" &&
+		/Extension manifest must request permission to access (?:this|the respective) host/.test(error ?? "");
+	return (isLocal(url) || hidden) && !(await chrome.extension.isAllowedFileSchemeAccess());
+}
+
 /** The gesture's selected text, or undefined after the tab was told why there is none. */
 function selectedText(tabId: number, attachment: Attachment): string | undefined {
 	const { selection } = attachment;
 	if (selection !== undefined && selection.trim() !== "") return selection;
+	// The capture told the tab already.
+	if (attachment.fileAccessOff) return undefined;
 	notify(tabId, attachment.error ? t("selectionReadFailed", [attachment.error]) : t("selectTextFirst"));
 	return undefined;
 }
@@ -721,6 +736,13 @@ async function capture(
 	else if (attachment.selection === undefined && gesture.selectionText && (checked || gesture.editable === false)) {
 		attachment.selection = gesture.selectionText;
 		attachment.selectionSource = "selectionText";
+	}
+	// A local file Chrome would not let pi read: for every gesture alike, the tab is told how to let pi read it, unless
+	// Chrome's copy of a selection still goes (design 6.54).
+	if (attachment.documentId === undefined && (await fileLike(gesture.top ?? attachment.url, attachment.error))) {
+		attachment.fileAccessOff = true;
+		attachment.error = "Allow access to file URLs is off for Pagewing";
+		if (attachment.selection === undefined) notify(tabId, t("fileAccessOff"), true);
 	}
 	const where = `tab ${tabId} ${attachment.url || "(no url)"} frame ${frameId} document ${attachment.documentId ?? "-"}`;
 	const what =
@@ -870,10 +892,10 @@ function schedule(): void {
 }
 onChange(schedule);
 
-function notify(tabId: number, text: string): void {
+function notify(tabId: number, text: string, fileAccess = false): void {
 	const live = liveTab(tabId);
 	if (live === undefined) return;
-	notices.set(live, { id: crypto.randomUUID(), text });
+	notices.set(live, { id: crypto.randomUUID(), text, ...(fileAccess ? { fileAccess: true as const } : {}) });
 	schedule();
 }
 

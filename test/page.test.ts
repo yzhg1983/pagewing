@@ -16,7 +16,15 @@ import {
 	chromePageAccess,
 	type Envelope,
 	envelope,
+	FILE_ACCESS_OFF,
 	type FrameInfo,
+	isLocal,
+	LOCAL_FRAME,
+	LOCAL_OTHER,
+	LOCAL_PDF_TEXT,
+	LOCAL_TAB,
+	LOCAL_TOOL,
+	localRefusal,
 	MAX_FRAMES,
 	MAX_PAGE_CHARS,
 	MAX_RESULT_BYTES,
@@ -65,6 +73,8 @@ const withPage = (requestId: string, text: string, ref: PageRef): Input => ({
 /** Each tool result the model got, parsed when it is an envelope. */
 type Seen = { isError: boolean; text: string; envelope?: Envelope };
 
+const FILE = "file:///Users/u/notes.html";
+
 /** A promise that never settles: a page that does not answer. */
 const never = new Promise<never>(() => {});
 
@@ -75,6 +85,8 @@ type Options = {
 	resume?: false;
 	callsPerAnswer?: number;
 	selections?: Record<string, string>;
+	/** Allow access to file URLs; on unless set. */
+	fileAccess?: boolean;
 };
 
 /** A frame below tab 1's top document: its text, and where it is. */
@@ -175,6 +187,7 @@ async function setup(texts: Record<string, string>, options: Options = {}) {
 			return alive ? (documents().find((frame) => frame.documentId === documentId)?.url ?? null) : null;
 		},
 		...NO_AGENT,
+		fileAccess: async () => options.fileAccess ?? true,
 		now: () => time.now,
 		...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
 	};
@@ -397,6 +410,31 @@ it("a PDF in a frame, attached by a gesture in it, says the same", async () => {
 		{ isError: true, text: PDF_TEXT },
 		{ isError: true, text: PDF_TEXT },
 	]);
+});
+
+it("a local file (design 6.54): a PDF says to ask the user to scroll; another file is refused; the switch off says so", async () => {
+	const pdf = "file:///Users/u/paper.pdf";
+	let { tab, faux, seen, read, answer, idle, show } = await setup({ doc1: "" });
+	show({ documentId: "doc1", url: pdf, pdf: true });
+	faux.setResponses([read(), answer()]);
+	await tab.send(withPage("local-pdf", "Summarize", { ...page("doc1"), url: pdf }));
+	await idle();
+	expect(seen[0]).toEqual({ isError: true, text: LOCAL_PDF_TEXT });
+
+	({ tab, faux, seen, read, answer, idle, show } = await setup({ doc1: "the other file" }));
+	show({ documentId: "doc1", url: "file:///Users/u/other.html" });
+	faux.setResponses([read(), answer()]);
+	await tab.send(withPage("local-other", "Explain", { ...page("doc1"), url: FILE }));
+	await idle();
+	expect(seen[0]).toEqual({ isError: true, text: LOCAL_OTHER });
+
+	// Turned off after the file was attached: Chrome no longer lets pi script it.
+	({ tab, faux, seen, read, answer, idle, show } = await setup({ doc1: "notes" }, { fileAccess: false }));
+	show(undefined);
+	faux.setResponses([read(), answer()]);
+	await tab.send(withPage("local-off", "Explain", { ...page("doc1"), url: FILE }));
+	await idle();
+	expect(seen[0]).toEqual({ isError: true, text: FILE_ACCESS_OFF });
 });
 
 it("selection scope keeps same-origin visible-frame limits and flags incomplete reads", async () => {
@@ -956,39 +994,80 @@ it("reads the top frame, then its frames from that site that show", () => {
 		origin: new URL(url).origin,
 		shown,
 	});
-	const plan = planFrames([
-		frame(5, "https://example.com/f5"),
-		frame(3, "https://cdn.example.net/f3"),
-		frame(0, "https://example.com/a"),
-		frame(4, "https://example.com/hidden", false),
-		frame(2, "https://example.com/f2"),
-	]);
+	const plan = planFrames(
+		[
+			frame(5, "https://example.com/f5"),
+			frame(3, "https://cdn.example.net/f3"),
+			frame(0, "https://example.com/a"),
+			frame(4, "https://example.com/hidden", false),
+			frame(2, "https://example.com/f2"),
+		],
+		"",
+	);
 	expect(plan).toEqual({
 		top: frame(0, "https://example.com/a"),
 		others: [frame(2, "https://example.com/f2"), frame(5, "https://example.com/f5")],
 		left: 0,
 	});
 	const many = Array.from({ length: MAX_FRAMES + 2 }, (_, index) => frame(index, `https://example.com/f${index}`));
-	expect(planFrames(many)).toMatchObject({ left: 2 });
-	expect((planFrames(many) as { others: FrameInfo[] }).others).toHaveLength(MAX_FRAMES - 1);
+	expect(planFrames(many, "")).toMatchObject({ left: 2 });
+	expect((planFrames(many, "") as { others: FrameInfo[] }).others).toHaveLength(MAX_FRAMES - 1);
 
 	// Another site: its own frames are read, the first site's are not.
 	expect(
-		planFrames([
-			frame(0, "https://next.example/x"),
-			frame(1, "https://example.com/a"),
-			frame(2, "https://next.example/y"),
-		]),
+		planFrames(
+			[frame(0, "https://next.example/x"), frame(1, "https://example.com/a"), frame(2, "https://next.example/y")],
+			"",
+		),
 	).toMatchObject({
 		top: frame(0, "https://next.example/x"),
 		others: [frame(2, "https://next.example/y")],
 	});
 	// A page not on a site is refused.
-	expect(planFrames([frame(0, "about:blank")])).toBe("The tab shows about:blank, which the page tools cannot use.");
+	expect(planFrames([frame(0, "about:blank")], "")).toBe(
+		"The tab shows about:blank, which the page tools cannot use.",
+	);
 	// No top frame: pi may not script it.
-	expect(planFrames([frame(1, "https://example.com/a")])).toMatch(
+	expect(planFrames([frame(1, "https://example.com/a")], "")).toMatch(
 		/^Cannot read the page: pi may not read the tab's page now\. The tab may have closed/,
 	);
+});
+
+const local = (url = FILE, frameId = 0) => ({ tabId: 7, frameId, documentId: "d", url, title: "", capturedAt: 0 });
+it.each([
+	["a site's page: every tool, any tab", local("https://example.com/a"), 9, "act_on_page", null],
+	["the file: a read tool on its tab", local(), 7, "read_page", null],
+	["the file: a screenshot on its tab", local(), 7, "screenshot_page", null],
+	["the file: acting is refused", local(), 7, "act_on_page", LOCAL_TOOL],
+	["the file: scripts are refused", local(), 7, "run_script", LOCAL_TOOL],
+	["the file: the console is refused", local(), 7, "read_console_messages", LOCAL_TOOL],
+	["the file: another tab is refused", local(), 9, "observe_page", LOCAL_TAB],
+	["a frame of the file is refused", local(FILE, 3), 7, "read_page", LOCAL_FRAME],
+])("local files (design 6.54): %s", (_, attached, tabId, tool, refused) => {
+	expect(localRefusal(attached, tabId, tool)).toBe(refused);
+});
+
+it("reads only the attached local file, at its top level, and knows a file by its scheme", () => {
+	const frame = (frameId: number, url: string): FrameInfo => ({
+		frameId,
+		documentId: `d${frameId}`,
+		url,
+		origin: "null",
+		shown: true,
+	});
+	const frames = [frame(0, `${FILE}#part`), frame(1, "file:///Users/u/other.html")];
+	expect(planFrames(frames, FILE)).toEqual({ top: frames[0], others: [], left: 0 });
+	expect(planFrames(frames, "file:///Users/u/other.html")).toBe(LOCAL_OTHER);
+	// Without the attached file (another site's chat, local agents) it is a page not on a site.
+	expect(planFrames(frames, "")).toMatch(/^The tab shows file:/);
+	expect(planFrames(frames, "https://example.com/a")).toMatch(/^The tab shows file:/);
+	expect([FILE, "FILE:///x", "https://example.com/file:", "null", ""].map(isLocal)).toEqual([
+		true,
+		true,
+		false,
+		false,
+		false,
+	]);
 });
 
 it("reads what the tab shows now: a reload, a link on the same site (flagged), another site Chrome lets pi reach", async () => {

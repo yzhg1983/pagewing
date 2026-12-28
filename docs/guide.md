@@ -113,6 +113,19 @@ Select text on a page and right-click "Ask pi", or press `Ctrl+Shift+Y`. With no
 `Settings > Sending > Ask pi` chooses whether "Ask pi" sends at once or puts the question in the message box to edit
 first.
 
+### Files on your computer
+
+pi can read a file you open in Chrome (`file://`), such as an HTML page, a text file, or a PDF, once you turn on
+"Allow access to file URLs" for Pagewing in `chrome://extensions` (Details). If it is off, the panel says so and opens
+that page for you. On a file, pi only reads:
+
+- It reads only the file you opened pi on, in its own tab, and only its top level, not the files it shows in frames.
+  If the tab moves to another file or to a website, open pi on it again.
+- It can look at a text file, a PDF, or an image with Screenshot page, but not at an HTML or SVG file: it reads those
+  instead.
+- It cannot click, type, run scripts, read the console, or use another tab while the file is attached.
+- For a PDF, scroll to the page you mean, or select a passage and choose Ask pi.
+
 ## Images and text files
 
 Paste an image into the message box, drop images or files on the panel, or click the paperclip. A message can carry up
@@ -277,6 +290,7 @@ report a problem.
 - Pagewing does not run in incognito windows.
 - pi cannot read Chrome's own pages or the Chrome Web Store.
 - pi cannot read the text of a PDF. With Screenshot page on, it looks at the part on screen, and with Act on page on,
-  it can go to another page first. You can also select a passage and choose Ask pi. PDFs on your computer (`file://`)
-  are not supported.
+  it can go to another page first. You can also select a passage and choose Ask pi. A PDF on your computer is read
+  only ([Files on your computer](#files-on-your-computer)).
+- On files on your computer, pi only reads ([Files on your computer](#files-on-your-computer)).
 - A task interrupted by Chrome is resumed once at most ([When Chrome stops pi](#when-chrome-stops-pi)).
