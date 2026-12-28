@@ -96,6 +96,7 @@ const ui = {
 	modelProvider: element("model-provider"),
 	chatUsage: element("chat-usage"),
 	newChat: element<HTMLButtonElement>("new-chat"),
+	exportChat: element<HTMLButtonElement>("export-chat"),
 	openHistory: element<HTMLButtonElement>("open-history"),
 	openSettings: element<HTMLButtonElement>("open-settings"),
 	reconnecting: element("reconnecting"),
@@ -279,6 +280,7 @@ function render(next: PanelState): void {
 	renderModelChip(next);
 	ui.planNote.hidden = !(model.provider === "openai" && next.status.access.openai.plan);
 	ui.newChat.disabled = next.chat.conversationId === null;
+	ui.exportChat.disabled = next.chat.conversationId === null;
 	// Spend is cumulative; context usage describes only the current model context.
 	renderUsage(next);
 	ui.harnessError.hidden = next.status.harnessError === null;
@@ -2803,6 +2805,19 @@ ui.newChat.addEventListener("click", () => {
 		.catch((error: Error) => showComposerError(t("newChatFailed", [error.message])));
 });
 
+// The shown chat, as History's Export does it (design 6.30). The header stays in History and Settings, so a failure
+// is announced, and shown in History's note there; elsewhere over the message box, in the chat, which Settings hides.
+ui.exportChat.addEventListener("click", () => {
+	const target = state?.chat.conversationId;
+	if (target === null || target === undefined) return;
+	exportChat(target, undefined, (text) => {
+		announce(text);
+		if (view === "history") return historyMessage(text);
+		if (view !== "chat") showView("chat", false);
+		showComposerError(text);
+	});
+});
+
 /** A filter field: Esc with text clears it instead of leaving the view. */
 function filterField(input: HTMLInputElement, onChange: () => void): void {
 	input.addEventListener("input", onChange);
@@ -2979,7 +2994,7 @@ function chatMenu(chat: ChatSummary, item: HTMLElement, row: HTMLButtonElement):
 	}
 	const items = [
 		action(t("rename"), () => renameChat(chat, item, row)),
-		action(t("exportMarkdown"), () => exportChat(chat)),
+		action(t("exportMarkdown"), () => exportChat(chat.id, chat.createdAt, historyMessage)),
 		remove,
 	];
 	const menu = node("div", "menu", ...items);
@@ -3051,8 +3066,9 @@ function renameChat(chat: ChatSummary, item: HTMLElement, row: HTMLButtonElement
 }
 
 /** Downloads the chat as a Markdown file named after its title. */
-function exportChat(chat: ChatSummary): void {
-	client.request<ChatExport>({ type: "export-chat", target: chat.id, createdAt: chat.createdAt }).then(
+/** Downloads chat `target` as `<title>.md`; `failed` shows why it did not. */
+function exportChat(target: number, createdAt: number | undefined, failed: (text: string) => void): void {
+	client.request<ChatExport>({ type: "export-chat", target, createdAt }).then(
 		({ title, markdown }) => {
 			const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
 			const link = node("a", "");
@@ -3062,7 +3078,7 @@ function exportChat(chat: ChatSummary): void {
 			setTimeout(() => URL.revokeObjectURL(url), 10_000);
 			announce(t("exported"));
 		},
-		(error: Error) => historyMessage(t("notExported", [error.message])),
+		(error: Error) => failed(t("notExported", [error.message])),
 	);
 }
 

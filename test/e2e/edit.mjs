@@ -1,7 +1,7 @@
 // Copy and Edit of a sent message in the production panel (design 6.34): Copy and Edit under each question, Esc and
 // Cancel, what the model gets after an edit, the note over the new chat and Open original, History, and Edit
 // waiting while an answer runs; Stop giving back the messages it took off the queue as drafts; Take back, Send now,
-// and Ctrl+Enter on a queued message (design 6.44); removing the tab's own
+// and Ctrl+Enter on a queued message (design 6.44); Export in the header (6.30); removing the tab's own
 // chat from History, which stays open with its Undo. editor.png, edited.png,
 // stopped.png, and queued.png in the artifacts folder show them. Only a loopback page and
 // an in-process faux provider, in a disposable Chrome profile and temporary bundle. No installed dist/, accounts, or
@@ -213,8 +213,33 @@ try {
 		await poll(() => panel.locator("#new-chat").isEnabled(), "answer done");
 	};
 
+	// Export in the header (design 6.30): the shown chat as History exports it; nothing to export before a chat.
+	const exporter = panel.locator("#export-chat");
+	check("Export waits for a chat", await exporter.isDisabled());
 	await send("first question", "Answer one.");
 	await send("second question", "Answer two.");
+	const downloading = panel.waitForEvent("download");
+	await exporter.click();
+	const download = await downloading;
+	await download.saveAs(join(dir, "export.md"));
+	const exported = readFileSync(join(dir, "export.md"), "utf8");
+	check(
+		"Export in the header downloads the shown chat as Markdown",
+		download.suggestedFilename() === "first question.md" &&
+			exported.startsWith("# first question\n") &&
+			exported.includes("## You\n\nsecond question") &&
+			exported.includes("## pi\n\nAnswer two."),
+		[download.suggestedFilename(), exported.slice(0, 300)],
+	);
+	await panel.setViewportSize({ width: 260, height: 800 });
+	const header = await panel.evaluate(() =>
+		[...document.querySelectorAll("header.bar.top > button")].map((button) => {
+			const box = button.getBoundingClientRect();
+			return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
+		}),
+	);
+	check("the header's four buttons fit a narrow panel", header.length === 4 && header.every(Boolean), header);
+	await panel.setViewportSize({ width: 400, height: 800 });
 	const second = turns.nth(1);
 	const actions = second.locator(".turn-actions");
 	check(

@@ -29,6 +29,7 @@
 			<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
 			<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></symbol>
 			<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" /></symbol>
+			<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13M6 10.5l6 6 6-6M4 21h16" /></symbol>
 			<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" /></symbol>
 			<symbol id="i-take-back" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
 			<symbol id="i-send-now" viewBox="0 0 24 24"><path d="M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5" /></symbol>
@@ -76,6 +77,9 @@
 
 		<header class="bar top">
 			<span class="grow"></span>
+			<button type="button" id="export-chat" class="icon-button" disabled aria-label="Export as Markdown" data-i18n-aria-label="exportMarkdown" title="Export as Markdown" data-i18n-title="exportMarkdown">
+				<svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+			</button>
 			<button type="button" id="new-chat" class="icon-button" aria-label="New chat" data-i18n-aria-label="newChat" title="New chat" data-i18n-title="newChat">
 				<svg class="icon" aria-hidden="true"><use href="#i-new" /></svg>
 			</button>
