@@ -476,7 +476,16 @@ try {
 	await panel.goto(`chrome-extension://${id}/panel.html?tab=${fileTab}`);
 	await panel.waitForSelector("#composer");
 	await click(web, panel);
-	await panel.waitForSelector("#notice:not([hidden])");
+	await panel.waitForSelector("#notice:not([hidden])", { timeout: 10_000 }).catch(async (error) => {
+		const capture = await worker.evaluate(async () => JSON.stringify(await chrome.storage.session.get(null)));
+		console.log(
+			"page row:",
+			JSON.stringify(await panel.textContent("#page-text")),
+			"session:",
+			capture.slice(0, 1500),
+		);
+		throw error;
+	});
 	check(
 		"the panel says how to let pi read the file, with a button",
 		(await panel.textContent("#notice-text")).includes("turn on Allow access to file URLs") &&
