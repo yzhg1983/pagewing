@@ -1072,7 +1072,13 @@ it("Edit forks the chat before the input; the tab shows the fork, the original s
 	// The model got the chat up to the edited input, and not the answer it replaced.
 	const sent = await (await harness.conversation(fork as ConversationId, context))!.context(context);
 	expect(sent.messages.map((message) => message.role)).toEqual(["user", "assistant", "user", "assistant"]);
-	expect(JSON.stringify(sent.messages)).not.toContain("a2");
+	// By the texts: a check of the whole JSON also matched "a2" in the fake provider's random API name.
+	const texts = sent.messages.map((message) =>
+		typeof message.content === "string"
+			? message.content
+			: message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
+	);
+	expect(texts).toEqual(["first", "a1", "second, edited", "a3"]);
 	expect((await harness.snapshot(ChatsDoc, context))?.chats.at(-1)).toEqual({
 		id: fork,
 		createdAt: expect.any(Number),
