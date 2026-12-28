@@ -948,6 +948,7 @@ try {
 	got = await turn(panel, "Next", [shot()]);
 	result = parse(got[0]?.text ?? "");
 	check("after a same-origin link, the capture still works, with the new URL", result.url === `${A}/next`, got);
+	await web.goto(`${A}/box`);
 
 	// 150% zoom: the image has device pixels.
 	await worker.evaluate(async (tabId) => chrome.tabs.setZoom(tabId, 1.5), tab);
@@ -1399,9 +1400,7 @@ try {
 		await globalThis.__piTest.begin("context-menu", tab, { frameId: 0, url: tab.url, top: tab.url }).resolved;
 	}, web.url());
 	await panel.waitForFunction(() => document.getElementById("page-text").textContent === "a.test");
-	// The viewer draws the page a moment after it loads; until then a capture is its grey background.
-	await sleep(3000);
-	got = await turn(panel, "PDF", [{ calls: [["read_page", {}]] }, shot()]);
+	got = await turn(panel, "PDF", [{ calls: [["read_page", {}]] }]);
 	check(
 		"read_page on a PDF says to use screenshot_page or a selection",
 		got[0]?.text?.startsWith("Cannot read the page: it is a PDF in Chrome's PDF viewer") &&
@@ -1409,12 +1408,20 @@ try {
 			got[0].text.includes("#page=N"),
 		got,
 	);
-	result = parse(got[1]?.text ?? "");
-	check(
-		"a screenshot of a PDF shows its viewer",
-		result.url === `${A}/paper.pdf` && result.width > 0 && requestImages.length === 1 && white(await pixel(450, 300)),
-		got,
-	);
+	// The viewer draws the page a moment after it loads; until then a capture is its grey background, and pi takes it
+	// again, as the message says. (450, 300) is on the first page, above its line of text, at the viewer's default zoom.
+	let drawn = false;
+	await poll(
+		async () => {
+			got = await turn(panel, "PDF screenshot", [shot()]);
+			result = parse(got[0]?.text ?? "");
+			drawn = result.url === `${A}/paper.pdf` && result.width > 0 && white(await pixel(450, 300));
+			return drawn || result.url !== `${A}/paper.pdf`;
+		},
+		"the PDF drawn",
+		20_000,
+	).catch(() => {});
+	check("a screenshot of a PDF shows its viewer, once drawn", drawn, got);
 	saveImage("pdf");
 	await web.goto(`${A}/box`);
 	await attach(web, panel);

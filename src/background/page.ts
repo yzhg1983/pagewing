@@ -583,6 +583,7 @@ export async function readTab(
 		signal.throwIfAborted();
 		const read = await access.text(page.tabId, page.documentId, MAX_PAGE_CHARS, deadline - now(), scope);
 		if (read === null) return "Cannot read the page: the page has no readable text.";
+		if (read.pdf) return PDF_TEXT;
 		return {
 			documentId: page.documentId,
 			url: read.url,
@@ -916,7 +917,7 @@ export function readPageTool(deps: PageDeps, config: PageToolSettings): ToolRegi
 
 /** read_page on a PDF tab (design 6.9): what pi can do instead. */
 export const PDF_TEXT =
-	"Cannot read the page: it is a PDF in Chrome's PDF viewer, whose text pi cannot read. If screenshot_page is offered, use it to see the part on screen; to show page N first, navigate to the PDF's URL with #page=N, then reload. The viewer takes a moment to draw a page: if the image is blank, take it again. Or ask the user to select the passage and choose Ask pi.";
+	"Cannot read the page: it is a PDF in Chrome's PDF viewer, whose text pi cannot read. If screenshot_page is offered, use it to see the part on screen; the viewer takes a moment to draw a page, so if the image is blank, take it again. If act_on_page is offered, to show page N first, navigate to the PDF's URL with #page=N, then reload. A selection sent with Ask pi is already in the user's message; otherwise ask the user to select the passage and choose Ask pi.";
 
 export const NO_PAGE =
 	"No readable page is attached to the user's latest message. Ask the user to open the page and click the pi toolbar button, or select text and choose Ask pi.";

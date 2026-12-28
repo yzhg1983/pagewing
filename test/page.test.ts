@@ -386,6 +386,19 @@ it("a PDF in Chrome's viewer says what pi can do instead of returning its empty 
 	]);
 });
 
+it("a PDF in a frame, attached by a gesture in it, says the same", async () => {
+	const { tab, faux, seen, read, answer, idle, show } = await setup({ doc1: "the page around it" });
+	const url = "https://example.com/paper.pdf";
+	show({ documentId: "doc1", frames: [{ frameId: 1, documentId: "viewer", url, text: "", pdf: true }] });
+	faux.setResponses([read(), read({ scope: "selection" }), answer()]);
+	await tab.send(withPage("pdf-frame", "Explain this", { ...page("viewer"), frameId: 1, url }));
+	await idle();
+	expect(seen.slice(0, 2)).toEqual([
+		{ isError: true, text: PDF_TEXT },
+		{ isError: true, text: PDF_TEXT },
+	]);
+});
+
 it("selection scope keeps same-origin visible-frame limits and flags incomplete reads", async () => {
 	const { tab, faux, seen, read, answer, idle, show, calls } = await setup(
 		{ doc1: "whole page" },
