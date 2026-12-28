@@ -554,7 +554,8 @@ export type FramePlan = { top: FrameInfo; others: FrameInfo[]; left: number };
  * then the other frames on that origin that show, by frame ID, at most `MAX_FRAMES` in all; `left` counts the ones
  * over that. A string when the top frame is not readable.
  */
-export function planFrames(frames: readonly FrameInfo[], attached = ""): FramePlan | string {
+/** `attached`: the attached page's URL, which a local top must be (design 6.54); "" for none. */
+export function planFrames(frames: readonly FrameInfo[], attached: string): FramePlan | string {
 	const top = frames.find((frame) => frame.frameId === 0);
 	if (top === undefined) return `Cannot read the page: pi may not read the tab's page now. ${NO_ACCESS}`;
 	if (top.origin === "null") {
@@ -949,8 +950,8 @@ export function isLocal(url: string): boolean {
 	return URL.parse(url)?.protocol === "file:";
 }
 
-/** The same local file: a reload or an in-page link keeps it. */
-function sameFile(one: string, two: string): boolean {
+/** The same local file: a reload or an in-page link keeps it (design 6.54). */
+export function sameFile(one: string, two: string): boolean {
 	const [a, b] = [URL.parse(one), URL.parse(two)];
 	if (a === null || b === null) return false;
 	a.hash = "";
@@ -975,7 +976,7 @@ export const FILE_ACCESS_OFF =
 	"Cannot read the page: Allow access to file URLs is off for Pagewing, so pi cannot read files on your computer. Ask the user to turn it on in Pagewing's details, then open pi on the file again.";
 
 /** The tools that may work on a local file: they read and change nothing (design 6.54). */
-const LOCAL_TOOLS: ReadonlySet<string> = new Set([READ_PAGE, OBSERVE_PAGE, WAIT_ON_PAGE, SCREENSHOT_PAGE, LIST_TABS]);
+const LOCAL_TOOLS: ReadonlySet<string> = new Set([READ_PAGE, OBSERVE_PAGE, WAIT_ON_PAGE, SCREENSHOT_PAGE]);
 
 /**
  * Why `tool` may not work on tab `tabId` while `attached` is the attached page (design 6.54); null when it may, and
@@ -984,7 +985,7 @@ const LOCAL_TOOLS: ReadonlySet<string> = new Set([READ_PAGE, OBSERVE_PAGE, WAIT_
 export function localRefusal(attached: PageRef, tabId: number, tool: string): string | null {
 	if (!isLocal(attached.url)) return null;
 	if (!LOCAL_TOOLS.has(tool)) return LOCAL_TOOL;
-	if (tool !== LIST_TABS && tabId !== attached.tabId) return LOCAL_TAB;
+	if (tabId !== attached.tabId) return LOCAL_TAB;
 	if (attached.frameId !== 0) return LOCAL_FRAME;
 	return null;
 }

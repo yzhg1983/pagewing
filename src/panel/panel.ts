@@ -289,6 +289,8 @@ function render(next: PanelState): void {
 	ui.storageFull.hidden = !next.status.storageFull;
 	ui.notice.hidden = next.notice === null;
 	ui.noticeText.textContent = next.notice?.text ?? "";
+	// Drops the style of a failure to open pi's details page, shown in its place.
+	ui.noticeText.className = "";
 	ui.noticeDetails.hidden = next.notice?.fileAccess !== true;
 	renderSetup(next);
 	renderScriptsSetup(next);

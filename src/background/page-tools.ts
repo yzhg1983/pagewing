@@ -75,6 +75,7 @@ import {
 	reserveCall,
 	runOf,
 	SCREENSHOT_PAGE,
+	sameFile,
 	samePage,
 	scopedPageAccess,
 	shotOfLocal,
@@ -339,12 +340,9 @@ async function topOf(
 			: `Cannot reach the page. ${NO_ACCESS}`;
 	if (top.origin !== "null") return top;
 	// The attached local file, while the tab shows it (design 6.54); localRefusal() has checked the tool and the tab.
-	if (isLocal(top.url) && isLocal(attached.url))
-		return withoutHash(top.url) === withoutHash(attached.url) ? top : LOCAL_OTHER;
+	if (isLocal(top.url) && isLocal(attached.url)) return sameFile(top.url, attached.url) ? top : LOCAL_OTHER;
 	return notSiteText(top);
 }
-
-const withoutHash = (url: string) => url.split("#")[0];
 
 /** The attached page with the tab the page tools work on in run `run` (design 6.29). */
 async function onTab<T extends PageRef>(

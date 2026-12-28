@@ -95,7 +95,11 @@ const HIDDEN =
 
 /** screenshot_page's result on the session's tab, in front of window 1, with `access` replacing parts of the page access. */
 async function screenshot(access: Partial<PageAccess>) {
-	const open = holdingOpen({ tabState: async () => ({ windowId: 1, active: true, minimized: false }), ...access });
+	const open = holdingOpen({
+		tabState: async () => ({ windowId: 1, active: true, minimized: false }),
+		top: async () => ({ documentId: "top", url: "https://a.test/", origin: "https://a.test", title: "A" }),
+		...access,
+	});
 	open.release();
 	await vi.waitFor(() => expect(open.posted).toHaveLength(1));
 	open.received({ type: "call", session: "s", id: 2, tool: "screenshot_page", args: {} });
@@ -104,6 +108,20 @@ async function screenshot(access: Partial<PageAccess>) {
 }
 
 describe("screenshot_page and the page's visibility (design 6.48)", () => {
+	it("refuses a file on the user's computer without capturing (design 6.54)", async () => {
+		const capture = vi.fn(async () => "data:image/png;base64,AAAA");
+		const url = "file:///Users/u/notes.html";
+		const result = await screenshot({
+			top: async () => ({ documentId: "top", url, origin: "null", title: "" }),
+			capture,
+		});
+		expect(result).toMatchObject({
+			isError: true,
+			content: [{ text: `The tab shows ${url}, which the page tools cannot use.` }],
+		});
+		expect(capture).not.toHaveBeenCalled();
+	});
+
 	it("refuses a hidden page, in a minimized window too, without capturing", async () => {
 		const capture = vi.fn(async () => "data:image/png;base64,AAAA");
 		const result = await screenshot({

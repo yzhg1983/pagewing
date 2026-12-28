@@ -600,6 +600,18 @@ async function addSelection(started: Started): Promise<void> {
 	}
 }
 
+/**
+ * Whether a gesture that could not read its page was on a file Chrome keeps from pi (design 6.54). Chrome 153 gives
+ * no URL for such a tab, only its error for a host pi has no access to, which a gesture's activeTab would have given
+ * on any site.
+ */
+async function fileLike(url: string, error: string | undefined): Promise<boolean> {
+	const hidden =
+		url === "" &&
+		/Extension manifest must request permission to access (?:this|the respective) host/.test(error ?? "");
+	return (isLocal(url) || hidden) && !(await chrome.extension.isAllowedFileSchemeAccess());
+}
+
 /** The gesture's selected text, or undefined after the tab was told why there is none. */
 function selectedText(tabId: number, attachment: Attachment): string | undefined {
 	const { selection } = attachment;
@@ -721,18 +733,16 @@ async function capture(
 	// Chrome's flattened copy covers frames and pages the script could not read. It is used only where it cannot come
 	// from a password field: the script checked the document, or the selection is not in an editable field.
 	if (password) attachment.error = "a password field has focus";
-	// For every gesture alike: the tab is told how to let pi read the file (design 6.54).
-	if (
-		attachment.documentId === undefined &&
-		isLocal(gesture.top ?? attachment.url) &&
-		!(await chrome.extension.isAllowedFileSchemeAccess())
-	) {
-		attachment.fileAccessOff = true;
-		attachment.error = "Allow access to file URLs is off for Pagewing";
-		notify(tabId, t("fileAccessOff"), true);
-	} else if (attachment.selection === undefined && gesture.selectionText && (checked || gesture.editable === false)) {
+	else if (attachment.selection === undefined && gesture.selectionText && (checked || gesture.editable === false)) {
 		attachment.selection = gesture.selectionText;
 		attachment.selectionSource = "selectionText";
+	}
+	// A local file Chrome would not let pi read: for every gesture alike, the tab is told how to let pi read it, unless
+	// Chrome's copy of a selection still goes (design 6.54).
+	if (attachment.documentId === undefined && (await fileLike(gesture.top ?? attachment.url, attachment.error))) {
+		attachment.fileAccessOff = true;
+		attachment.error = "Allow access to file URLs is off for Pagewing";
+		if (attachment.selection === undefined) notify(tabId, t("fileAccessOff"), true);
 	}
 	const where = `tab ${tabId} ${attachment.url || "(no url)"} frame ${frameId} document ${attachment.documentId ?? "-"}`;
 	const what =

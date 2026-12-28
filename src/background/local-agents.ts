@@ -632,6 +632,9 @@ export class LocalAgents {
 		const tabId = await this.#target(session, args.tab);
 		if (typeof tabId === "string") return text(tabId, true);
 		const { access, wait } = this.#scoped(session, tabId, SCREENSHOT_PAGE, context);
+		// Not a page off any site, such as a file on the user's computer (design 6.54), as for the other tools.
+		const top = await this.#top(access, wait, tabId, context);
+		if (typeof top === "string") return text(top, true);
 		const place = await wait(() => access.tabState(tabId), context, PAGE_TIMEOUT_MS);
 		if (place === null) return text("The tab is gone.", true);
 		if (!place.active) {

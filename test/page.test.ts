@@ -994,37 +994,41 @@ it("reads the top frame, then its frames from that site that show", () => {
 		origin: new URL(url).origin,
 		shown,
 	});
-	const plan = planFrames([
-		frame(5, "https://example.com/f5"),
-		frame(3, "https://cdn.example.net/f3"),
-		frame(0, "https://example.com/a"),
-		frame(4, "https://example.com/hidden", false),
-		frame(2, "https://example.com/f2"),
-	]);
+	const plan = planFrames(
+		[
+			frame(5, "https://example.com/f5"),
+			frame(3, "https://cdn.example.net/f3"),
+			frame(0, "https://example.com/a"),
+			frame(4, "https://example.com/hidden", false),
+			frame(2, "https://example.com/f2"),
+		],
+		"",
+	);
 	expect(plan).toEqual({
 		top: frame(0, "https://example.com/a"),
 		others: [frame(2, "https://example.com/f2"), frame(5, "https://example.com/f5")],
 		left: 0,
 	});
 	const many = Array.from({ length: MAX_FRAMES + 2 }, (_, index) => frame(index, `https://example.com/f${index}`));
-	expect(planFrames(many)).toMatchObject({ left: 2 });
-	expect((planFrames(many) as { others: FrameInfo[] }).others).toHaveLength(MAX_FRAMES - 1);
+	expect(planFrames(many, "")).toMatchObject({ left: 2 });
+	expect((planFrames(many, "") as { others: FrameInfo[] }).others).toHaveLength(MAX_FRAMES - 1);
 
 	// Another site: its own frames are read, the first site's are not.
 	expect(
-		planFrames([
-			frame(0, "https://next.example/x"),
-			frame(1, "https://example.com/a"),
-			frame(2, "https://next.example/y"),
-		]),
+		planFrames(
+			[frame(0, "https://next.example/x"), frame(1, "https://example.com/a"), frame(2, "https://next.example/y")],
+			"",
+		),
 	).toMatchObject({
 		top: frame(0, "https://next.example/x"),
 		others: [frame(2, "https://next.example/y")],
 	});
 	// A page not on a site is refused.
-	expect(planFrames([frame(0, "about:blank")])).toBe("The tab shows about:blank, which the page tools cannot use.");
+	expect(planFrames([frame(0, "about:blank")], "")).toBe(
+		"The tab shows about:blank, which the page tools cannot use.",
+	);
 	// No top frame: pi may not script it.
-	expect(planFrames([frame(1, "https://example.com/a")])).toMatch(
+	expect(planFrames([frame(1, "https://example.com/a")], "")).toMatch(
 		/^Cannot read the page: pi may not read the tab's page now\. The tab may have closed/,
 	);
 });
@@ -1034,7 +1038,6 @@ it.each([
 	["a site's page: every tool, any tab", local("https://example.com/a"), 9, "act_on_page", null],
 	["the file: a read tool on its tab", local(), 7, "read_page", null],
 	["the file: a screenshot on its tab", local(), 7, "screenshot_page", null],
-	["the file: tabs are listed", local(), 9, "list_tabs", null],
 	["the file: acting is refused", local(), 7, "act_on_page", LOCAL_TOOL],
 	["the file: scripts are refused", local(), 7, "run_script", LOCAL_TOOL],
 	["the file: the console is refused", local(), 7, "read_console_messages", LOCAL_TOOL],
@@ -1056,7 +1059,7 @@ it("reads only the attached local file, at its top level, and knows a file by it
 	expect(planFrames(frames, FILE)).toEqual({ top: frames[0], others: [], left: 0 });
 	expect(planFrames(frames, "file:///Users/u/other.html")).toBe(LOCAL_OTHER);
 	// Without the attached file (another site's chat, local agents) it is a page not on a site.
-	expect(planFrames(frames)).toMatch(/^The tab shows file:/);
+	expect(planFrames(frames, "")).toMatch(/^The tab shows file:/);
 	expect(planFrames(frames, "https://example.com/a")).toMatch(/^The tab shows file:/);
 	expect([FILE, "FILE:///x", "https://example.com/file:", "null", ""].map(isLocal)).toEqual([
 		true,

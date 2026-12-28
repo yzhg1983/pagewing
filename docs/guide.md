@@ -120,7 +120,7 @@ pi can read a file you open in Chrome (`file://`), such as an HTML page, a text 
 that page for you. On a file, pi only reads:
 
 - It reads only the file you opened pi on, in its own tab, and only its top level, not the files it shows in frames.
-  If the tab moves to another file, open pi on it again.
+  If the tab moves to another file or to a website, open pi on it again.
 - It can look at a text file, a PDF, or an image with Screenshot page, but not at an HTML or SVG file: it reads those
   instead.
 - It cannot click, type, run scripts, read the console, or use another tab while the file is attached.
