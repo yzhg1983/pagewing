@@ -2806,14 +2806,15 @@ ui.newChat.addEventListener("click", () => {
 });
 
 // The shown chat, as History's Export does it (design 6.30). The header stays in History and Settings, so a failure
-// is announced, and shown where it can be seen.
+// is announced, and shown in History's note there; elsewhere over the message box, in the chat, which Settings hides.
 ui.exportChat.addEventListener("click", () => {
 	const target = state?.chat.conversationId;
 	if (target === null || target === undefined) return;
 	exportChat(target, undefined, (text) => {
 		announce(text);
-		if (view === "history") historyMessage(text);
-		else showComposerError(text);
+		if (view === "history") return historyMessage(text);
+		if (view !== "chat") showView("chat", false);
+		showComposerError(text);
 	});
 });
 
