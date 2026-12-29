@@ -1465,6 +1465,12 @@ body.callback h1 {
 	display: none;
 }
 
+/* The header's Copy and Export menu opens under its button (design 6.30). */
+.menu-anchor {
+	position: relative;
+	display: inline-flex;
+}
+
 .menu > button {
 	padding: 6px 8px;
 	border: 0;

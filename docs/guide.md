@@ -151,9 +151,9 @@ to 10 of them, and can be only images or files with no text.
 Each tab has its own chat, and keeps it while you follow links or reload. When pi first opens in a tab, it continues
 the newest chat that started on the same page, if there is one; when the page has other chats, the note about it
 links to them. New chat starts over in the same tab. History lists earlier chats, and This page lists only the chats
-of the page you last used pi on in the tab. A chat's ⋯ menu renames it, exports it as Markdown, or removes it from
-History. The download button at
-the top exports the chat you are in. Removing hides the chat;
+of the page you last used pi on in the tab. A chat's ⋯ menu renames it, copies it or exports it as Markdown, or
+removes it from History. The download button at the top does Copy chat or Export for the chat you are in. Removing
+hides the chat;
 its data stays stored, since Pagewing cannot delete a single chat. Settings > Advanced > Data > Delete all chats erases
 them all, and keeps your settings, keys, and sign-in.
 

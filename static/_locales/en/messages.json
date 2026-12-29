@@ -1895,6 +1895,18 @@
 	"notRenamed": {
 		"message": "Not renamed: $1"
 	},
+	"copyChat": {
+		"message": "Copy chat"
+	},
+	"chatCopied": {
+		"message": "Chat copied"
+	},
+	"notCopied": {
+		"message": "Not copied: $1"
+	},
+	"copyOrExport": {
+		"message": "Copy or export the chat"
+	},
 	"exported": {
 		"message": "Exported"
 	},
