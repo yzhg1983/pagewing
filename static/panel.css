@@ -629,6 +629,19 @@ button.danger {
 	color: var(--bad);
 }
 
+/* History's This page (design 6.55): on, it has a border and weight, as a segmented choice. */
+.view-title .toggle {
+	margin-left: auto;
+	color: var(--muted);
+}
+
+.toggle[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--bg);
+	color: var(--fg);
+	font-weight: 600;
+}
+
 .filter {
 	display: block;
 	width: 100%;

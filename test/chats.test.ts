@@ -271,7 +271,11 @@ it("rule 2: an unresolved tab gets the newest chat started on its page, with a n
 	// Tab 3's gesture recorded its URL; the lookup runs once.
 	await tabs.set(3, (entry) => entry);
 	await chats.lookup(3, PAGE);
-	expect(tabs.get(3)).toMatchObject({ chat: newer.id, rev: 0, resumed: newer.createdAt });
+	expect(tabs.get(3)).toMatchObject({
+		chat: newer.id,
+		rev: 0,
+		resumed: { createdAt: newer.createdAt, key: PAGE, more: 1 },
+	});
 	await vi.waitFor(() => expect(tab(3).chat.entries[0]?.text).toBe("newer"));
 	await chats.lookup(3, "https://example.com/other");
 	expect(tabs.get(3)?.chat).toBe(newer.id);
@@ -558,6 +562,7 @@ it("History lists chats by their first input, running chats first, also beyond t
 		active: false,
 		running: true,
 		edited: false,
+		here: false,
 	});
 	expect(listed[1]).toMatchObject({ id: current, title: "Chat 50", active: true, running: false });
 	expect(listed.at(-1)).toMatchObject({ title: "Chat 1" });
@@ -568,6 +573,41 @@ it("History lists chats by their first input, running chats first, also beyond t
 	await vi.waitFor(async () => expect((await one.list()).some((chat) => chat.running)).toBe(false));
 	expect((await one.list()).map((chat) => chat.id)).not.toContain(running);
 	await expect(one.openChat(999)).rejects.toThrow("That chat no longer exists");
+});
+
+it("design 6.55: History marks the chats of the tab's page and lists them also beyond the newest 50", async () => {
+	const { faux, start } = setup();
+	faux.setResponses(Array.from({ length: 52 }, (_, index) => fauxAssistantMessage(`answer ${index}`)));
+	const { chats, tabs, tab } = await start();
+	const one = tab(1);
+	await one.send({ requestId: "r-old", content: "Old of the page" }, PAGE);
+	const old = one.id!;
+	await one.newChat();
+	await one.send({ requestId: "r-new", content: "New of the page" }, PAGE);
+	const newer = one.id!;
+	for (let index = 1; index <= 50; index += 1) {
+		await one.newChat();
+		await one.send({ requestId: `r${index}`, content: `Chat ${index}` });
+	}
+	await vi.waitFor(async () => expect((await one.list()).some((chat) => chat.running)).toBe(false));
+
+	// Tab 3's gesture was on the page: it continues the newer chat, and the older one is one more.
+	await tabs.set(3, (entry) => ({ ...entry, url: `${PAGE}#:~:text=claim` }));
+	await chats.lookup(3, PAGE);
+	expect(tabs.get(3)).toMatchObject({ chat: newer, resumed: { key: PAGE, more: 1 } });
+	const listed = await tab(3).list();
+	expect(listed).toHaveLength(52);
+	expect(listed.filter((chat) => chat.here).map((chat) => [chat.id, chat.active])).toEqual([
+		[newer, true],
+		[old, false],
+	]);
+
+	// Tab 1 has no page key: the newest 50, none of the page.
+	expect((await one.list()).map((chat) => chat.here)).toEqual(Array.from({ length: 50 }, () => false));
+
+	// A removed chat is not of the page.
+	await chats.remove(old);
+	expect((await tab(3).list()).map((chat) => chat.id)).not.toContain(old);
 });
 
 it("a chat without an input is listed only in the tab that shows it", async () => {
@@ -589,6 +629,7 @@ it("a chat without an input is listed only in the tab that shows it", async () =
 		active,
 		running: false,
 		edited: false,
+		here: false,
 	});
 	await vi.waitFor(async () => expect((await tab(1).list()).some((chat) => chat.running)).toBe(false));
 	expect(await tab(1).list()).toEqual([summary(kept, "Kept", true)]);

@@ -63,7 +63,8 @@ import {
 	SEND_NOW_KIND,
 } from "./projection.ts";
 import { chatImages, imagesIn } from "./screenshot.ts";
-import type { Tabs } from "./tabs.ts";
+import type { TabEntry, Tabs } from "./tabs.ts";
+import { urlKey } from "./url-key.ts";
 
 const context = BACKGROUND_CONTEXT;
 /** Chats the history lists besides the running ones, newest first. */
@@ -339,12 +340,20 @@ export class Chats {
 			const tab = this.#tabs.get(tabId);
 			if (tab === undefined || tab.chat !== undefined) return;
 			const index = await this.#harness.snapshot(ChatsDoc, context);
-			const found = key === null ? undefined : index?.chats.findLast((chat) => chat.key === key && !chat.removed);
-			if (found !== undefined) await this.attach(found.id);
+			const ofKey = key === null ? [] : (index?.chats ?? []).filter((chat) => chat.key === key && !chat.removed);
+			const found = ofKey.at(-1);
+			let resumed: TabEntry["resumed"] = null;
+			if (found !== undefined && key !== null) {
+				await this.attach(found.id);
+				// The other chats of the page that History lists: those with an input (design 6.55).
+				let more = 0;
+				for (const chat of ofKey.slice(0, -1)) if ((await this.#first(chat.id)).title !== undefined) more += 1;
+				resumed = { createdAt: found.createdAt, key, more };
+			}
 			await this.#tabs.update((entries) => {
 				const entry = entries.get(tabId);
 				if (entry === undefined || entry.chat !== undefined) return;
-				entries.set(tabId, { ...entry, chat: found?.id ?? null, resumed: found?.createdAt ?? null });
+				entries.set(tabId, { ...entry, chat: found?.id ?? null, resumed });
 			});
 		});
 	}
@@ -712,32 +721,32 @@ export class Chats {
 	async list(tabId: number | null): Promise<ChatSummary[]> {
 		await this.#tabs.load();
 		const index = await this.#harness.snapshot(ChatsDoc, context);
-		const current = tabId === null ? undefined : this.#tabs.get(tabId)?.chat;
+		const tab = tabId === null ? undefined : this.#tabs.get(tabId);
+		const current = tab?.chat;
+		// The tab's page (design 6.55): its chats are listed besides the newest, up to MAX_LISTED of their own.
+		const key = tab?.url == null ? null : urlKey(tab.url, tab.anchor);
 		const newest = [...(index?.chats ?? [])].reverse().filter((chat) => !chat.removed);
 		const running = this.#running;
 		const summaries: ChatSummary[] = [];
 		let others = 0;
+		let here = 0;
 		for (const chat of [
 			...newest.filter((chat) => running.has(chat.id)),
 			...newest.filter((chat) => !running.has(chat.id)),
 		]) {
 			const runs = running.has(chat.id);
-			if (!runs && others === MAX_LISTED) break;
-			// The title of the first input, and the first page an input was about: usually the same input.
-			const { title, page } = await this.#harness.commit(async (tx) => {
-				const first = await tx.scanEntries({ conversationId: chat.id as ConversationId, order: "ascending" }, 20);
-				let title: string | undefined;
-				let page: PageRef | null = null;
-				for (const entry of first.items) {
-					title ??= inputTitle(entry);
-					page ??= pageOf(entry);
-					if (title !== undefined && page !== null) break;
-				}
-				return { title, page };
-			}, context);
+			const ofPage = key !== null && chat.key === key;
+			if (!runs && others === MAX_LISTED && !(ofPage && here < MAX_LISTED)) {
+				if (key === null || here >= MAX_LISTED) break;
+				continue;
+			}
+			const { title, page } = await this.#first(chat.id);
 			const active = chat.id === current;
 			if (title === undefined && !active && !runs) continue;
-			if (!runs) others += 1;
+			if (!runs) {
+				if (others < MAX_LISTED) others += 1;
+				if (ofPage) here += 1;
+			}
 			summaries.push({
 				id: chat.id,
 				createdAt: chat.createdAt,
@@ -746,9 +755,25 @@ export class Chats {
 				active,
 				running: runs,
 				edited: chat.from !== undefined,
+				here: ofPage,
 			});
 		}
 		return summaries;
+	}
+
+	/** The title of a chat's first input, and the first page an input was about: usually the same input. */
+	#first(chat: number): Promise<{ title: string | undefined; page: PageRef | null }> {
+		return this.#harness.commit(async (tx) => {
+			const first = await tx.scanEntries({ conversationId: chat as ConversationId, order: "ascending" }, 20);
+			let title: string | undefined;
+			let page: PageRef | null = null;
+			for (const entry of first.items) {
+				title ??= inputTitle(entry);
+				page ??= pageOf(entry);
+				if (title !== undefined && page !== null) break;
+			}
+			return { title, page };
+		}, context);
 	}
 
 	/**

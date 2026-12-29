@@ -719,6 +719,15 @@
 	"noChatsMatch": {
 		"message": "没有匹配的对话"
 	},
+	"thisPage": {
+		"message": "此页面"
+	},
+	"noPageChats": {
+		"message": "此页面没有其他对话"
+	},
+	"morePageChats": {
+		"message": "此页面还有 $1 个对话"
+	},
 	"noEarlierChats": {
 		"message": "没有更早的对话"
 	},

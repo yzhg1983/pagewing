@@ -14,8 +14,11 @@ export type TabEntry = {
 	chat?: number | null;
 	/** Counts New chat and History in this tab; creating a fresh tab's chat does not change it. */
 	rev: number;
-	/** The start time of a chat that rule 2 found, until the tab's next send. */
-	resumed: number | null;
+	/**
+	 * The chat that rule 2 found, until the tab's next send: its start time, the key it was found by, and how many other
+	 * chats of that key History lists (design 6.55).
+	 */
+	resumed: { createdAt: number; key: string; more: number } | null;
 	/** Of the tab's newest gesture or New chat capture: the full top-level URL, also used for a pending lookup. */
 	url: string | null;
 	/** Whether the capture found the URL's fragment as an element in the page; null when it could not check. */

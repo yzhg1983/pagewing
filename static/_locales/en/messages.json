@@ -719,6 +719,15 @@
 	"noChatsMatch": {
 		"message": "No chats match"
 	},
+	"thisPage": {
+		"message": "This page"
+	},
+	"noPageChats": {
+		"message": "No other chats of this page"
+	},
+	"morePageChats": {
+		"message": "$1 more on this page"
+	},
 	"noEarlierChats": {
 		"message": "No earlier chats"
 	},

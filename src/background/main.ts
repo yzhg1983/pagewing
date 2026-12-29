@@ -849,6 +849,8 @@ const disconnected = new WeakSet<chrome.runtime.Port>();
 const pages = new Pages((tabId, log): PanelState => {
 	const tab = tabId === null ? undefined : tabs.get(tabId);
 	const chat = tab?.chat;
+	const pageKey = tab?.url == null ? null : urlKey(tab.url, tab.anchor);
+	const resumed = tab?.resumed ?? null;
 	return {
 		status: status(),
 		settings,
@@ -857,7 +859,8 @@ const pages = new Pages((tabId, log): PanelState => {
 				? (currentSession()?.chats.view(chat) ?? { ...EMPTY_CHAT, conversationId: chat })
 				: EMPTY_CHAT,
 		rev: tab?.rev ?? 0,
-		resumed: tab?.resumed ?? null,
+		resumed: resumed === null ? null : { at: resumed.createdAt, more: pageKey === resumed.key ? resumed.more : 0 },
+		pageKey,
 		drafts: tabId === null ? [] : drafts.forTab(tabId),
 		sending: tabId === null ? 0 : (sending.get(tabId) ?? 0),
 		page: tab?.page ?? null,
