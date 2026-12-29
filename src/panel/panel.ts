@@ -283,6 +283,7 @@ function render(next: PanelState): void {
 	ui.planNote.hidden = !(model.provider === "openai" && next.status.access.openai.plan);
 	ui.newChat.disabled = next.chat.conversationId === null;
 	ui.exportChat.disabled = next.chat.conversationId === null;
+	if (ui.exportChat.disabled && openMenu?.trigger === ui.exportChat) closeMenu(false);
 	// Spend is cumulative; context usage describes only the current model context.
 	renderUsage(next);
 	ui.harnessError.hidden = next.status.harnessError === null;
@@ -2843,24 +2844,18 @@ function shownChat(run: (target: number) => void): () => void {
 	};
 }
 let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+/** A check on the button for a moment, as a message's Copy shows. */
+function showCopied(): void {
+	const use = ui.exportChat.querySelector("use");
+	use?.setAttribute("href", "#i-check");
+	clearTimeout(copiedTimer);
+	copiedTimer = setTimeout(() => use?.setAttribute("href", "#i-download"), 1500);
+}
 ui.exportChat.after(
 	menuOf(ui.exportChat, [
 		menuItem(
 			t("copyChat"),
-			shownChat((target) =>
-				copyChat(
-					target,
-					undefined,
-					() => {
-						// A check on the button for a moment, as a message's Copy shows.
-						const use = ui.exportChat.querySelector("use");
-						use?.setAttribute("href", "#i-check");
-						clearTimeout(copiedTimer);
-						copiedTimer = setTimeout(() => use?.setAttribute("href", "#i-download"), 1500);
-					},
-					headerFailed,
-				),
-			),
+			shownChat((target) => copyChat(target, undefined, showCopied, headerFailed)),
 		),
 		menuItem(
 			t("exportMarkdown"),
@@ -3020,7 +3015,7 @@ async function reloadHistory(): Promise<void> {
 	renderHistory();
 }
 
-/** The open menu of a History row, if any: one at a time. */
+/** The open menu, a History row's or the header's, if any: one at a time. */
 let openMenu: { menu: HTMLElement; trigger: HTMLButtonElement } | undefined;
 function closeMenu(focus: boolean): void {
 	if (openMenu === undefined) return;
@@ -3155,8 +3150,8 @@ function exportChat(target: number, createdAt: number | undefined, failed: (text
 }
 
 /**
- * Copies chat `target` as Export's Markdown. The clipboard item takes the reply as a promise, so the write keeps the
- * click's user activation however long the reply takes (design 6.30).
+ * Copies chat `target` as Export's Markdown. The clipboard item takes the reply as a promise, so `write` is called
+ * within the click, while the panel has focus, however long the reply takes (design 6.30).
  */
 function copyChat(
 	target: number,
@@ -3167,6 +3162,8 @@ function copyChat(
 	const text = client
 		.request<ChatExport>({ type: "export-chat", target, createdAt })
 		.then(({ markdown }) => new Blob([markdown], { type: "text/plain" }));
+	// Handled below once the write fails; until then a fast rejection would be reported as unhandled.
+	text.catch(() => {});
 	navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]).then(
 		() => {
 			announce(t("chatCopied"));

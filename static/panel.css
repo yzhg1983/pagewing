@@ -321,6 +321,7 @@ ul {
 /* Header: New chat, History, Settings. */
 
 .bar.top {
+	position: relative;
 	flex: none;
 	height: 40px;
 	box-sizing: border-box;
@@ -1422,7 +1423,7 @@ body.callback h1 {
 	margin-top: 1px;
 }
 
-/* A History row and its ⋯ menu: Rename, Export as Markdown, Remove from History (design 6.30). */
+/* A History row and its ⋯ menu: Rename, Copy, Export as Markdown, Remove from History (design 6.30). */
 .history-item {
 	position: relative;
 	display: flex;
@@ -1465,10 +1466,15 @@ body.callback h1 {
 	display: none;
 }
 
-/* The header's Copy and Export menu opens under its button (design 6.30). */
+/* The header's Copy and Export menu (design 6.30): placed by the header, so a narrow panel keeps it in view. The
+   anchor holds it with its button, for the outside-click check. */
 .menu-anchor {
-	position: relative;
 	display: inline-flex;
+}
+
+.menu-anchor > .menu {
+	top: 36px;
+	right: 6px;
 }
 
 .menu > button {

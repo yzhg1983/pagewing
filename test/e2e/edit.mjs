@@ -1,11 +1,11 @@
-// Copy and Edit of a sent message in the production panel (design 6.34), and Copy chat (6.30): Copy and Edit under each question, Esc and
-// Cancel, what the model gets after an edit, the note over the new chat and Open original, History, and Edit
-// waiting while an answer runs; Stop giving back the messages it took off the queue as drafts; Take back, Send now,
-// and Ctrl+Enter on a queued message (design 6.44); Export in the header (6.30); removing the tab's own
-// chat from History, which stays open with its Undo; History's This page and the note's link to it (6.55). editor.png,
-// edited.png, stopped.png, queued.png, page-chats.png, and copy-menu.png in the artifacts folder show them. Only a loopback page and
-// an in-process faux provider, in a disposable Chrome profile and temporary bundle. No installed dist/, accounts, or
-// paid requests.
+// Copy and Edit of a sent message in the production panel (design 6.34): Copy and Edit under each question, Esc and
+// Cancel, what the model gets after an edit, the note over the new chat and Open original, History, and Edit waiting
+// while an answer runs; Stop giving back the messages it took off the queue as drafts; Take back, Send now, and
+// Ctrl+Enter on a queued message (design 6.44); Copy chat and Export in the header and a History row (6.30); removing
+// the tab's own chat from History, which stays open with its Undo; History's This page and the note's link to it
+// (6.55). editor.png, edited.png, stopped.png, queued.png, page-chats.png, and copy-menu.png in the artifacts folder
+// show them. Only a loopback page and an in-process faux provider, in a disposable Chrome profile and temporary bundle.
+// No installed dist/, accounts, or paid requests.
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -258,6 +258,12 @@ try {
 		}),
 	);
 	check("the header's four buttons fit a narrow panel", header.length === 4 && header.every(Boolean), header);
+	await exporter.click();
+	const menuBox = await panel
+		.locator(".menu-anchor > .menu")
+		.evaluate((menu) => menu.getBoundingClientRect().toJSON());
+	check("and its Copy and Export menu", menuBox.left >= 0 && menuBox.right <= 260, menuBox);
+	await panel.keyboard.press("Escape");
 	await panel.setViewportSize({ width: 400, height: 800 });
 	const second = turns.nth(1);
 	const actions = second.locator(".turn-actions");
@@ -335,9 +341,9 @@ try {
 	await panel.evaluate(() => {
 		globalThis.__copied = undefined;
 	});
-	const firstRow = panel.locator(".history-item").nth(1);
-	await firstRow.locator(".chat-more").click();
-	await firstRow.getByRole("menuitem", { name: "Copy", exact: true }).click();
+	const originalRow = panel.locator(".history-item").nth(1);
+	await originalRow.locator(".chat-more").click();
+	await originalRow.getByRole("menuitem", { name: "Copy", exact: true }).click();
 	await poll(() => panel.evaluate(() => typeof globalThis.__copied === "string"), "the row's chat copied");
 	check(
 		"Copy in a History row copies that chat, and the note says so",
