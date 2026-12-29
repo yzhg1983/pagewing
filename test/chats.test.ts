@@ -576,7 +576,7 @@ it("History lists chats by their first input, running chats first, also beyond t
 });
 
 it("design 6.55: History marks the chats of the tab's page and lists them also beyond the newest 50", async () => {
-	const { faux, start } = setup();
+	const { faux, failAdmit, start } = setup();
 	faux.setResponses(Array.from({ length: 52 }, (_, index) => fauxAssistantMessage(`answer ${index}`)));
 	const { chats, tabs, tab } = await start();
 	const one = tab(1);
@@ -605,9 +605,20 @@ it("design 6.55: History marks the chats of the tab's page and lists them also b
 	// Tab 1 has no page key: the newest 50, none of the page.
 	expect((await one.list()).map((chat) => chat.here)).toEqual(Array.from({ length: 50 }, () => false));
 
-	// A removed chat is not of the page.
+	// Removing the tab's own chat keeps the tab's page: the other chat stays of it.
+	await chats.remove(newer);
+	expect((await tab(3).list()).filter((chat) => chat.here).map((chat) => chat.id)).toEqual([old]);
+	await chats.restore(newer);
+
+	// A removed chat is not of the page; neither is counted, nor one without an input (its admission failed).
 	await chats.remove(old);
 	expect((await tab(3).list()).map((chat) => chat.id)).not.toContain(old);
+	failAdmit();
+	await expect(tab(2).send({ requestId: "r-empty", content: "lost" }, PAGE)).rejects.toThrow("the worker stopped");
+	const empty = tab(2).id!;
+	await tabs.set(4, (entry) => ({ ...entry, url: PAGE }));
+	await chats.lookup(4, PAGE);
+	expect(tabs.get(4)).toMatchObject({ chat: empty, resumed: { key: PAGE, more: 1 } });
 });
 
 it("a chat without an input is listed only in the tab that shows it", async () => {

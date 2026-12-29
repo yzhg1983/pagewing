@@ -486,7 +486,7 @@ try {
 	const more = again.getByRole("button", { name: /more on this page$/ });
 	await more.waitFor({ state: "visible" });
 	const count = Number(/^(\d+) more on this page$/.exec(await more.textContent())?.[1]);
-	check("the note says how many more chats the page has", count >= 1, await more.textContent());
+	check("the note says how many more chats the page has: the original", count === 1, await more.textContent());
 	await more.click();
 	const chip = again.locator("#history-here");
 	const listed = again.locator(".history-row");
@@ -503,6 +503,20 @@ try {
 		"off, it lists the other page's chat too",
 		(await chip.getAttribute("aria-pressed")) === "false" &&
 			(await again.locator("#history-list").textContent()).includes("other question"),
+	);
+	await chip.click();
+	const firstChat = again
+		.locator(".history-item")
+		.filter({ hasNot: again.locator('.history-row[aria-current="true"]') });
+	await firstChat.locator(".chat-more").click();
+	await firstChat.getByRole("menuitem", { name: "Remove from History", exact: true }).click();
+	await poll(
+		async () => (await again.locator("#history-list").textContent()).includes("No other chats of this page"),
+		"the empty text",
+	);
+	check(
+		"with the page's other chat removed, This page stays on and says so",
+		(await chip.getAttribute("aria-pressed")) === "true",
 	);
 	check("no panel errors", problems.length === 0);
 	console.log(`${checks} checks passed.`);

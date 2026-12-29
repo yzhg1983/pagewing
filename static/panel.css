@@ -629,7 +629,7 @@ button.danger {
 	color: var(--bad);
 }
 
-/* History's This page (design 6.55): on, it has a border and weight, as a segmented choice. */
+/* History's This page toggle (design 6.55): on, an accent border and weight, not a tint alone. */
 .view-title .toggle {
 	margin-left: auto;
 	color: var(--muted);

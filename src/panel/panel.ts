@@ -2868,6 +2868,7 @@ async function openHistory(here = false): Promise<void> {
 	showView("history", true);
 	ui.historyFilter.value = "";
 	historyHere = here;
+	ui.historyHere.hidden = true;
 	historyChats = [];
 	ui.historyNote.hidden = false;
 	ui.historyNote.textContent = t("loading");
@@ -2894,7 +2895,7 @@ function renderHistory(): void {
 	// Shown when the page has a chat besides the tab's own, and while it is on.
 	ui.historyHere.hidden = !historyHere && !historyChats.some((chat) => chat.here && !chat.active);
 	ui.historyHere.setAttribute("aria-pressed", String(historyHere));
-	ui.historyHere.title = state?.pageKey == null ? "" : pageAddress(state.pageKey);
+	ui.historyHere.title = state?.pageKey ?? "";
 	ui.historyNote.hidden = true;
 	const running = shown.filter((chat) => chat.running);
 	const empty =
