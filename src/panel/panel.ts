@@ -161,6 +161,7 @@ const ui = {
 	historyNote: element("history-note"),
 	historyList: element("history-list"),
 	closeHistory: element<HTMLButtonElement>("close-history"),
+	historyHere: element<HTMLButtonElement>("history-here"),
 	settings: element("settings"),
 	sendingSaved: element("sending-saved"),
 	language: element<HTMLSelectElement>("language"),
@@ -1175,8 +1176,11 @@ function renderTranscript(next: PanelState): void {
 
 	const tail: HTMLElement[] = [];
 	if (next.resumed !== null) {
-		const text = resumedText(next.resumed, Date.now());
-		if (resumedNode.textContent !== text) resumedNode.textContent = text;
+		const text = resumedText(next.resumed.at, Date.now());
+		if (resumedLabel.textContent !== text) resumedLabel.textContent = text;
+		const more = next.resumed.more === 0 ? "" : t("morePageChats", [String(next.resumed.more)]);
+		if (resumedMore.textContent !== more) resumedMore.textContent = more;
+		resumedSeparator.hidden = resumedMore.hidden = more === "";
 		tail.push(resumedNode);
 	}
 	const empty = chat.entries.length === 0 && chat.live === null && chat.queued.length === 0 && next.sending === 0;
@@ -2126,8 +2130,16 @@ function askNode(card: AskCard): HTMLElement {
 	return box;
 }
 const sendingNode = node("div", "msg notice", t("sending"));
-/** "Continued a chat started 2 days ago": the tab found this chat by its page, until the tab's next send. */
-const resumedNode = node("div", "msg notice", "");
+/**
+ * "Continued a chat started 2 days ago · 2 more on this page": the tab found this chat by its page, until the tab's
+ * next send; the link opens History with This page on (design 6.55).
+ */
+const resumedLabel = node("span", "", "");
+const resumedSeparator = node("span", "", " · ");
+const resumedMore = node("button", "link", "");
+resumedMore.type = "button";
+resumedMore.addEventListener("click", () => void openHistory(true));
+const resumedNode = node("div", "msg notice", resumedLabel, resumedSeparator, resumedMore);
 
 /** The entry of a Retry waiting for its reply; its button stays disabled across renders. */
 let retrying: number | undefined;
@@ -2849,9 +2861,14 @@ let historyChats: ChatSummary[] = [];
 /** Read once per load, so every row's time is relative to the same moment. */
 let historyNow = 0;
 
-async function openHistory(): Promise<void> {
+/** History lists only the chats of the tab's page (design 6.55); off each time it opens, except from the note. */
+let historyHere = false;
+
+async function openHistory(here = false): Promise<void> {
 	showView("history", true);
 	ui.historyFilter.value = "";
+	historyHere = here;
+	ui.historyHere.hidden = true;
 	historyChats = [];
 	ui.historyNote.hidden = false;
 	ui.historyNote.textContent = t("loading");
@@ -2869,19 +2886,26 @@ function renderHistory(): void {
 	const words = ui.historyFilter.value.trim().toLowerCase();
 	const shown = historyChats.filter(
 		(chat) =>
-			words === "" ||
-			[chat.title, chat.page?.title ?? "", chat.page === null ? "" : pageAddress(chat.page.url)].some((text) =>
-				text.toLowerCase().includes(words),
-			),
+			(!historyHere || chat.here) &&
+			(words === "" ||
+				[chat.title, chat.page?.title ?? "", chat.page === null ? "" : pageAddress(chat.page.url)].some((text) =>
+					text.toLowerCase().includes(words),
+				)),
 	);
+	// Shown when the page has a chat besides the tab's own, and while it is on.
+	ui.historyHere.hidden = !historyHere && !historyChats.some((chat) => chat.here && !chat.active);
+	ui.historyHere.setAttribute("aria-pressed", String(historyHere));
+	ui.historyHere.title = state?.pageKey ?? "";
 	ui.historyNote.hidden = true;
 	const running = shown.filter((chat) => chat.running);
 	const empty =
 		words !== "" && shown.length === 0
 			? t("noChatsMatch")
-			: words === "" && !historyChats.some((chat) => !chat.active)
-				? t("noEarlierChats")
-				: "";
+			: words === "" && historyHere && !shown.some((chat) => !chat.active)
+				? t("noPageChats")
+				: words === "" && !historyChats.some((chat) => !chat.active)
+					? t("noEarlierChats")
+					: "";
 	ui.historyList.replaceChildren(
 		...(running.length === 0
 			? []
@@ -3120,6 +3144,10 @@ function removeChat(chat: ChatSummary): void {
 }
 
 filterField(ui.historyFilter, renderHistory);
+ui.historyHere.addEventListener("click", () => {
+	historyHere = !historyHere;
+	renderHistory();
+});
 ui.openHistory.addEventListener("click", () => {
 	if (view === "history") showView("chat", true);
 	else void openHistory();

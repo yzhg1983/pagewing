@@ -9,7 +9,7 @@
 
 import type { Preset } from "./presets.ts";
 
-export const PROTOCOL_VERSION = 48;
+export const PROTOCOL_VERSION = 49;
 export const PANEL_PORT = "panel";
 export const MAX_UNACKED = 4;
 
@@ -508,6 +508,8 @@ export type ChatSummary = {
 	running: boolean;
 	/** Made by Edit from another chat (design 6.34). */
 	edited: boolean;
+	/** Of the tab's page: its URL key is the tab's (design 6.55). */
+	here: boolean;
 };
 
 export type ChatEntry = {
@@ -634,8 +636,13 @@ export type PanelState = {
 	chat: ChatView;
 	/** The tab's count of New chat and History, which chat commands carry. */
 	rev: number;
-	/** The start time of the chat the tab continued by its page, until the tab's next send. */
-	resumed: number | null;
+	/**
+	 * The chat the tab continued by its page, until the tab's next send: its start time, and how many other chats of
+	 * the page History lists; 0 when the tab's page changed since (design 6.55).
+	 */
+	resumed: { at: number; more: number } | null;
+	/** The URL key of the tab's page, which History's This page matches; null without one. */
+	pageKey: string | null;
 	drafts: Draft[];
 	/** Gesture sends, a selection's or a page prompt's, between the click and admission. */
 	sending: number;

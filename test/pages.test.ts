@@ -79,6 +79,7 @@ function setup() {
 		drafts: [],
 		rev: 0,
 		resumed: null,
+		pageKey: null,
 		sending: 0,
 		page: null,
 		notice: null,

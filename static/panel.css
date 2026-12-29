@@ -629,6 +629,19 @@ button.danger {
 	color: var(--bad);
 }
 
+/* History's This page toggle (design 6.55): on, an accent border and weight, not a tint alone. */
+.view-title .toggle {
+	margin-left: auto;
+	color: var(--muted);
+}
+
+.toggle[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--bg);
+	color: var(--fg);
+	font-weight: 600;
+}
+
 .filter {
 	display: block;
 	width: 100%;

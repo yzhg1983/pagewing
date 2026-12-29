@@ -2,8 +2,8 @@
 // Cancel, what the model gets after an edit, the note over the new chat and Open original, History, and Edit
 // waiting while an answer runs; Stop giving back the messages it took off the queue as drafts; Take back, Send now,
 // and Ctrl+Enter on a queued message (design 6.44); Export in the header (6.30); removing the tab's own
-// chat from History, which stays open with its Undo. editor.png, edited.png,
-// stopped.png, and queued.png in the artifacts folder show them. Only a loopback page and
+// chat from History, which stays open with its Undo; History's This page and the note's link to it (6.55). editor.png,
+// edited.png, stopped.png, queued.png, and page-chats.png in the artifacts folder show them. Only a loopback page and
 // an in-process faux provider, in a disposable Chrome profile and temporary bundle. No installed dist/, accounts, or
 // paid requests.
 import assert from "node:assert/strict";
@@ -452,6 +452,72 @@ try {
 	);
 	check("Undo brings it back", (await current.count()) === 0);
 	await panel.locator("#close-history").click();
+
+	// Chats of this page (design 6.55): a chat on another page; then a new tab on the first page continues its newest
+	// chat, and the note's link opens History with This page on.
+	async function panelOn(url) {
+		await (await context.newPage()).goto(url);
+		const tabId = await worker.evaluate(async (url) => {
+			const ids = (await chrome.tabs.query({})).filter((tab) => tab.url === url).map((tab) => tab.id);
+			const tab = await chrome.tabs.get(Math.max(...ids));
+			const started = globalThis.__piEditMain.begin("action", tab, { frameId: 0, url: tab.url, top: tab.url });
+			await Promise.all([started.captured, started.resolved]);
+			return tab.id;
+		}, url);
+		const view = await context.newPage();
+		view.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+		await view.goto(`chrome-extension://${id}/panel.html?tab=${tabId}`);
+		await view.locator("#composer").waitFor({ state: "visible" });
+		return view;
+	}
+	const other = await panelOn(`${origin}/other`);
+	await worker.evaluate(() => globalThis.__piEdit.answer("Other answer."));
+	await other.locator("#composer").fill("other question");
+	await other.locator("#composer").press("Enter");
+	await poll(
+		async () => (await other.locator(".stream > .entries").textContent()).includes("Other answer."),
+		"other answer",
+	);
+	await other.locator("#open-history").click();
+	await other.locator(".history-row").first().waitFor({ state: "visible" });
+	check("no This page where the page has no other chat", await other.locator("#history-here").isHidden());
+
+	const again = await panelOn(`${origin}/`);
+	const more = again.getByRole("button", { name: /more on this page$/ });
+	await more.waitFor({ state: "visible" });
+	const count = Number(/^(\d+) more on this page$/.exec(await more.textContent())?.[1]);
+	check("the note says how many more chats the page has: the original", count === 1, await more.textContent());
+	await more.click();
+	const chip = again.locator("#history-here");
+	const listed = again.locator(".history-row");
+	await poll(async () => (await listed.count()) === count + 1, "the chats of the page");
+	check(
+		"its link opens History with This page on, which lists only the page's chats",
+		(await chip.getAttribute("aria-pressed")) === "true" &&
+			!(await again.locator("#history-list").textContent()).includes("other question"),
+	);
+	await again.screenshot({ path: join(dir, "page-chats.png") });
+	await chip.click();
+	await poll(async () => (await listed.count()) === count + 2, "all chats");
+	check(
+		"off, it lists the other page's chat too",
+		(await chip.getAttribute("aria-pressed")) === "false" &&
+			(await again.locator("#history-list").textContent()).includes("other question"),
+	);
+	await chip.click();
+	const firstChat = again
+		.locator(".history-item")
+		.filter({ hasNot: again.locator('.history-row[aria-current="true"]') });
+	await firstChat.locator(".chat-more").click();
+	await firstChat.getByRole("menuitem", { name: "Remove from History", exact: true }).click();
+	await poll(
+		async () => (await again.locator("#history-list").textContent()).includes("No other chats of this page"),
+		"the empty text",
+	);
+	check(
+		"with the page's other chat removed, This page stays on and says so",
+		(await chip.getAttribute("aria-pressed")) === "true",
+	);
 	check("no panel errors", problems.length === 0);
 	console.log(`${checks} checks passed.`);
 } catch (error) {

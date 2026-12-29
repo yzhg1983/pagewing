@@ -111,7 +111,7 @@ import {
 	withoutPreset,
 	withPreset,
 } from "./settings.ts";
-import { UNRESOLVED } from "./tabs.ts";
+import { pageKey, UNRESOLVED } from "./tabs.ts";
 import { urlKey } from "./url-key.ts";
 
 const workerStartedAt = Date.now();
@@ -849,6 +849,8 @@ const disconnected = new WeakSet<chrome.runtime.Port>();
 const pages = new Pages((tabId, log): PanelState => {
 	const tab = tabId === null ? undefined : tabs.get(tabId);
 	const chat = tab?.chat;
+	const key = pageKey(tab);
+	const resumed = tab?.resumed ?? null;
 	return {
 		status: status(),
 		settings,
@@ -857,7 +859,8 @@ const pages = new Pages((tabId, log): PanelState => {
 				? (currentSession()?.chats.view(chat) ?? { ...EMPTY_CHAT, conversationId: chat })
 				: EMPTY_CHAT,
 		rev: tab?.rev ?? 0,
-		resumed: tab?.resumed ?? null,
+		resumed: resumed === null ? null : { at: resumed.createdAt, more: key === resumed.key ? resumed.more : 0 },
+		pageKey: key,
 		drafts: tabId === null ? [] : drafts.forTab(tabId),
 		sending: tabId === null ? 0 : (sending.get(tabId) ?? 0),
 		page: tab?.page ?? null,
@@ -979,7 +982,7 @@ async function showTab(tabId: number): Promise<void> {
 	} else {
 		const tab = tabs.get(tabId);
 		if (tab !== undefined && tab.chat === undefined && tab.url !== null) {
-			await (await session()).chats.lookup(tabId, urlKey(tab.url, tab.anchor));
+			await (await session()).chats.lookup(tabId, pageKey(tab));
 		}
 	}
 	const chat = tabs.get(tabId)?.chat;

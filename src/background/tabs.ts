@@ -1,4 +1,5 @@
 import type { AttachedPage } from "../shared/protocol.ts";
+import { urlKey } from "./url-key.ts";
 
 const KEY = "tabs";
 
@@ -14,8 +15,11 @@ export type TabEntry = {
 	chat?: number | null;
 	/** Counts New chat and History in this tab; creating a fresh tab's chat does not change it. */
 	rev: number;
-	/** The start time of a chat that rule 2 found, until the tab's next send. */
-	resumed: number | null;
+	/**
+	 * The chat that rule 2 found, until the tab's next send: its start time, the key it was found by, and how many other
+	 * chats of that key History lists (design 6.55).
+	 */
+	resumed: { createdAt: number; key: string; more: number } | null;
 	/** Of the tab's newest gesture or New chat capture: the full top-level URL, also used for a pending lookup. */
 	url: string | null;
 	/** Whether the capture found the URL's fragment as an element in the page; null when it could not check. */
@@ -23,6 +27,11 @@ export type TabEntry = {
 	/** The page captured at a gesture or New chat, if readable, with its key: what a typed message attaches. */
 	page: AttachedPage | null;
 };
+
+/** The URL key of the tab's page: of its newest gesture or New chat capture; null without one (design 6.55). */
+export function pageKey(entry: TabEntry | undefined): string | null {
+	return entry?.url == null ? null : urlKey(entry.url, entry.anchor);
+}
 
 /** A tab no gesture has resolved yet. */
 export const UNRESOLVED: TabEntry = { rev: 0, resumed: null, url: null, anchor: null, page: null };
