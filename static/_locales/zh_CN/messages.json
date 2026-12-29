@@ -1895,6 +1895,18 @@
 	"notRenamed": {
 		"message": "未重命名：$1"
 	},
+	"copyChat": {
+		"message": "复制对话"
+	},
+	"chatCopied": {
+		"message": "已复制对话"
+	},
+	"notCopied": {
+		"message": "未复制：$1"
+	},
+	"copyOrExport": {
+		"message": "复制或导出对话"
+	},
 	"exported": {
 		"message": "已导出"
 	},

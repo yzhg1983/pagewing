@@ -283,6 +283,7 @@ function render(next: PanelState): void {
 	ui.planNote.hidden = !(model.provider === "openai" && next.status.access.openai.plan);
 	ui.newChat.disabled = next.chat.conversationId === null;
 	ui.exportChat.disabled = next.chat.conversationId === null;
+	if (ui.exportChat.disabled && openMenu?.trigger === ui.exportChat) closeMenu(false);
 	// Spend is cumulative; context usage describes only the current model context.
 	renderUsage(next);
 	ui.harnessError.hidden = next.status.harnessError === null;
@@ -2825,18 +2826,43 @@ ui.newChat.addEventListener("click", () => {
 		.catch((error: Error) => showComposerError(t("newChatFailed", [error.message])));
 });
 
-// The shown chat, as History's Export does it (design 6.30). The header stays in History and Settings, so a failure
-// is announced, and shown in History's note there; elsewhere over the message box, in the chat, which Settings hides.
-ui.exportChat.addEventListener("click", () => {
-	const target = state?.chat.conversationId;
-	if (target === null || target === undefined) return;
-	exportChat(target, undefined, (text) => {
-		announce(text);
-		if (view === "history") return historyMessage(text);
+// The shown chat, as History's Copy and Export do it (design 6.30). The header stays in History and Settings, so a
+// failure is announced, and shown in History's note there; elsewhere over the message box, in the chat, which
+// Settings hides.
+function headerFailed(text: string): void {
+	announce(text);
+	if (view === "history") historyMessage(text);
+	else {
 		if (view !== "chat") showView("chat", false);
 		showComposerError(text);
-	});
-});
+	}
+}
+function shownChat(run: (target: number) => void): () => void {
+	return () => {
+		const target = state?.chat.conversationId;
+		if (target !== null && target !== undefined) run(target);
+	};
+}
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+/** A check on the button for a moment, as a message's Copy shows. */
+function showCopied(): void {
+	const use = ui.exportChat.querySelector("use");
+	use?.setAttribute("href", "#i-check");
+	clearTimeout(copiedTimer);
+	copiedTimer = setTimeout(() => use?.setAttribute("href", "#i-download"), 1500);
+}
+ui.exportChat.after(
+	menuOf(ui.exportChat, [
+		menuItem(
+			t("copyChat"),
+			shownChat((target) => copyChat(target, undefined, showCopied, headerFailed)),
+		),
+		menuItem(
+			t("exportMarkdown"),
+			shownChat((target) => exportChat(target, undefined, headerFailed)),
+		),
+	]),
+);
 
 /** A filter field: Esc with text clears it instead of leaving the view. */
 function filterField(input: HTMLInputElement, onChange: () => void): void {
@@ -2989,7 +3015,7 @@ async function reloadHistory(): Promise<void> {
 	renderHistory();
 }
 
-/** The open menu of a History row, if any: one at a time. */
+/** The open menu, a History row's or the header's, if any: one at a time. */
 let openMenu: { menu: HTMLElement; trigger: HTMLButtonElement } | undefined;
 function closeMenu(focus: boolean): void {
 	if (openMenu === undefined) return;
@@ -3003,32 +3029,42 @@ document.addEventListener("pointerdown", (event) => {
 		closeMenu(false);
 });
 
-/** A History row's ⋯ menu: Rename, Export as Markdown, Remove from History (design 6.30). */
+/** A History row's ⋯ menu: Rename, Copy, Export as Markdown, Remove from History (design 6.30). */
 function chatMenu(chat: ChatSummary, item: HTMLElement, row: HTMLButtonElement): HTMLElement[] {
 	const trigger = node("button", "icon-button small chat-more", icon("more"));
 	trigger.setAttribute("aria-label", t("moreForChat", [chat.title]));
 	trigger.title = t("more");
-	trigger.setAttribute("aria-haspopup", "menu");
-	trigger.setAttribute("aria-expanded", "false");
-	const action = (label: string, run: () => void) => {
-		const made = node("button", "", label);
-		made.setAttribute("role", "menuitem");
-		made.addEventListener("click", () => {
-			closeMenu(false);
-			run();
-		});
-		return made;
-	};
-	const remove = action(t("removeFromHistory"), () => removeChat(chat));
+	const remove = menuItem(t("removeFromHistory"), () => removeChat(chat));
 	if (chat.running) {
 		remove.disabled = true;
 		remove.title = t("stopAnswerFirst");
 	}
-	const items = [
-		action(t("rename"), () => renameChat(chat, item, row)),
-		action(t("exportMarkdown"), () => exportChat(chat.id, chat.createdAt, historyMessage)),
+	const menu = menuOf(trigger, [
+		menuItem(t("rename"), () => renameChat(chat, item, row)),
+		menuItem(t("copy"), () =>
+			copyChat(chat.id, chat.createdAt, () => historyMessage(t("chatCopied")), historyMessage),
+		),
+		menuItem(t("exportMarkdown"), () => exportChat(chat.id, chat.createdAt, historyMessage)),
 		remove,
-	];
+	]);
+	return [trigger, menu];
+}
+
+/** A menu item: a click closes the menu, then runs `run`. */
+function menuItem(label: string, run: () => void): HTMLButtonElement {
+	const made = node("button", "", label);
+	made.setAttribute("role", "menuitem");
+	made.addEventListener("click", () => {
+		closeMenu(false);
+		run();
+	});
+	return made;
+}
+
+/** The menu `trigger` opens, one at a time; the arrows move between its enabled items, and Esc closes it. */
+function menuOf(trigger: HTMLButtonElement, items: HTMLButtonElement[]): HTMLElement {
+	trigger.setAttribute("aria-haspopup", "menu");
+	trigger.setAttribute("aria-expanded", "false");
 	const menu = node("div", "menu", ...items);
 	menu.setAttribute("role", "menu");
 	menu.hidden = true;
@@ -3053,7 +3089,7 @@ function chatMenu(chat: ChatSummary, item: HTMLElement, row: HTMLButtonElement):
 			enabled[next]?.focus();
 		}
 	});
-	return [trigger, menu];
+	return menu;
 }
 
 /** The row's title becomes a field: Enter saves, Esc or leaving it cancels; an empty title brings back the automatic one. */
@@ -3097,7 +3133,6 @@ function renameChat(chat: ChatSummary, item: HTMLElement, row: HTMLButtonElement
 	});
 }
 
-/** Downloads the chat as a Markdown file named after its title. */
 /** Downloads chat `target` as `<title>.md`; `failed` shows why it did not. */
 function exportChat(target: number, createdAt: number | undefined, failed: (text: string) => void): void {
 	client.request<ChatExport>({ type: "export-chat", target, createdAt }).then(
@@ -3111,6 +3146,37 @@ function exportChat(target: number, createdAt: number | undefined, failed: (text
 			announce(t("exported"));
 		},
 		(error: Error) => failed(t("notExported", [error.message])),
+	);
+}
+
+/**
+ * Copies chat `target` as Export's Markdown. The clipboard item takes the reply as a promise, so `write` is called
+ * within the click, while the panel has focus, however long the reply takes (design 6.30).
+ */
+function copyChat(
+	target: number,
+	createdAt: number | undefined,
+	copied: () => void,
+	failed: (text: string) => void,
+): void {
+	const text = client
+		.request<ChatExport>({ type: "export-chat", target, createdAt })
+		.then(({ markdown }) => new Blob([markdown], { type: "text/plain" }));
+	// Handled below once the write fails; until then a fast rejection would be reported as unhandled.
+	text.catch(() => {});
+	navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]).then(
+		() => {
+			announce(t("chatCopied"));
+			copied();
+		},
+		async (error: Error) => {
+			// The reply's error says more than the clipboard's, which only says the item failed.
+			const reason = await text.then(
+				() => error,
+				(replyError: Error) => replyError,
+			);
+			failed(t("notCopied", [reason.message]));
+		},
 	);
 }
 
